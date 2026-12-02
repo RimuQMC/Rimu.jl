@@ -2245,6 +2245,66 @@ end
     end
 end
 
+@testset "DensityMatrix" begin
+    dvec_b = PDVec(BoseFS(1, 1) => 0.5, BoseFS(2, 0) => 0.5)
+    expected_b = [
+        0.0 0.0 0.0
+        0.0 0.25 0.25
+        0.0 0.25 0.25
+    ]
+
+    @test dot(dvec_b, DensityMatrix([1, 2]), dvec_b) == expected_b
+    @test dot(dvec_b, DensityMatrix([2, 1]), dvec_b) == expected_b
+    @test dot(dvec_b, DensityMatrix(1), dvec_b) == [
+        0.0 0.0 0.0
+        0.0 0.25 0.0
+        0.0 0.0 0.25
+    ]
+
+    sparse_b = dot(dvec_b, DensityMatrix([1, 2]; sparse=true), dvec_b)
+    @test sparse_b isa SparseMatrixCSC{Float64, Int}
+    @test Matrix(sparse_b) == expected_b
+    @test nnz(sparse_b) == 4
+    @test eltype(dot(dvec_b, DensityMatrix{Float32}([1, 2]), dvec_b)) == Float32
+
+    dvec_f = PDVec(
+        FermiFS(1, 1, 0, 0) => 0.5,
+        FermiFS(0, 1, 1, 0) => 0.5,
+    )
+    expected_f = zeros(6, 6)
+    expected_f[3, 3] = 0.25
+    expected_f[3, 6] = 0.25
+    expected_f[6, 3] = 0.25
+    expected_f[6, 6] = 0.25
+    @test dot(dvec_f, DensityMatrix([1, 2, 3, 4]), dvec_f) == expected_f
+
+    fermi_sign_state = PDVec(
+        FermiFS{missing}(1, 0) => inv(sqrt(2)),
+        FermiFS{missing}(1, 1) => inv(sqrt(2)),
+    )
+    @test dot(fermi_sign_state, DensityMatrix([2]), fermi_sign_state) ≈ [
+        0.5 -0.5
+        -0.5 0.5
+    ]
+
+    composite_state = PDVec(
+        CompositeFS(BoseFS(1, 0), HardcoreBoseFS(1, 0)) => 0.5,
+        CompositeFS(BoseFS(0, 1), HardcoreBoseFS(1, 0)) => 0.5,
+    )
+    @test dot(composite_state, DensityMatrix([1, 2]), composite_state) == [
+        0.25 0.25
+        0.25 0.25
+    ]
+
+    @test_throws ArgumentError DensityMatrix([0])
+    @test_throws ArgumentError DensityMatrix([1, 1])
+    @test_throws ArgumentError DensityMatrix([1.5])
+    @test_throws ArgumentError dot(dvec_b, DensityMatrix([3]), dvec_b)
+    @test LOStructure(DensityMatrix([1])) == IsHermitian()
+    test_observable_interface(DensityMatrix([1, 2]), BoseFS(1, 1))
+    test_observable_interface(DensityMatrix([1, 2]; sparse=true), BoseFS(1, 1))
+end
+
 @testset "ReducedDensityMatrix" begin
     dvec_f = PDVec(FermiFS{2,4}(1,1,0,0) => 0.5, FermiFS{2,4}(0,0,1,1)=>0.5)
     dvec_b = PDVec(BoseFS{4,4}(0,0,2,2) => 0.5, BoseFS{4,4}(2,2,0,0)=>0.5)
