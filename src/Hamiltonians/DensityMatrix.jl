@@ -60,7 +60,7 @@ julia> dot(dvec_f, DensityMatrix([1,2,3,4]), dvec_f)
  0.0  0.0  0.0   0.0  0.0  0.0
  0.0  0.0  0.25  0.0  0.0  0.25
 
- julia> dot(dvec_f, DensityMatrix([4]), dvec_f)
+julia> dot(dvec_f, DensityMatrix([4]), dvec_f)
 2×2 Matrix{Float64}:
  0.5  0.0
  0.0  0.0
