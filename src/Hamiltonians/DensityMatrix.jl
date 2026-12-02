@@ -3,7 +3,7 @@
 
 A matrix-valued operator that can be used to calculate the reduced density matrix 
 for the selected one-based mode indices. In two arbitrary orthonormal bases 
-``\\{|i\\rangle\\_{A}}`` and ``\\{|α\\rangle\\_{B}}``, the matrix elements are defined as:
+``\\{|i\\rangle_{A}\\}`` and ``\\{|α\\rangle_{B}\\}``, the matrix elements are defined as:
 
 ```math
 \\hat{ρ}^{ij}_{A} =  ∑_{α}⟨i,α|\\hat{ρ}^{ij}_{AB}|j,α⟩
@@ -69,7 +69,7 @@ julia> dot(dvec_f, DensityMatrix([4]), dvec_f)
 struct DensityMatrix{T, Modes, M<:AbstractMatrix} <: AbstractObservable{M} end
 
 function _normalize_modes(modes)
-    raw_modes = modes isa Integer ? (modes,) : collect(modes)
+    raw_modes = modes isa Integer ? [modes] : collect(modes)
     all(mode -> mode isa Integer, raw_modes) ||
         throw(ArgumentError("mode indices must be integers"))
     indices = Int.(raw_modes)

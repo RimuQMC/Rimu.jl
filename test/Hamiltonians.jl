@@ -2247,6 +2247,7 @@ end
 
 @testset "DensityMatrix" begin
     dvec_b = PDVec(BoseFS(1, 1) => 0.5, BoseFS(2, 0) => 0.5)
+    @test typeof(DensityMatrix(1)) === typeof(DensityMatrix([1]))
     expected_b = [
         0.0 0.0 0.0
         0.0 0.25 0.25
