@@ -3,10 +3,10 @@
 
 A matrix-valued operator that can be used to calculate the reduced density matrix 
 for the selected one-based mode indices. In two arbitrary orthonormal bases 
-``\\{|i\\rangle\\}_{A}`` and ``\\{|j\\rangle\\}_{B}``, the matrix elements are defined as:
+``\\{|i\\rangle\\_{A}}`` and ``\\{|j\\rangle\\_{B}}``, the matrix elements are defined as:
 
 ```math
-\\hat{ρ}^{ij}_{A} =  ∑_{α}⟨i,α|hat{ρ}^{ij}_{AB}|j,α⟩
+\\hat{ρ}^{ij}_{A} =  ∑_{α}⟨i,α|\\hat{ρ}^{ij}_{AB}|j,α⟩
 ```
 # Keyword Arguments
 
