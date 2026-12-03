@@ -2268,6 +2268,24 @@ end
     @test nnz(sparse_b) == 4
     @test eltype(dot(dvec_b, DensityMatrix{Float32}([1, 2]), dvec_b)) == Float32
 
+    complex_b = PDVec(
+        BoseFS(1, 1) => inv(sqrt(2)),
+        BoseFS(2, 0) => im * inv(sqrt(2)),
+    )
+    expected_complex_b = zeros(ComplexF64, 3, 3)
+    expected_complex_b[2, 2] = 0.5
+    expected_complex_b[2, 3] = -0.5im
+    expected_complex_b[3, 2] = 0.5im
+    expected_complex_b[3, 3] = 0.5
+    rho_complex_b = dot(
+        complex_b, DensityMatrix{ComplexF64}([1, 2]), complex_b
+    )
+    @test rho_complex_b ≈ expected_complex_b
+    @test ishermitian(rho_complex_b)
+    @test Matrix(dot(
+        complex_b, DensityMatrix{ComplexF64}([1, 2]; sparse=true), complex_b
+    )) ≈ expected_complex_b
+
     dvec_f = PDVec(
         FermiFS(1, 1, 0, 0) => 0.5,
         FermiFS(0, 1, 1, 0) => 0.5,
@@ -2292,16 +2310,41 @@ end
         CompositeFS(BoseFS(1, 0), HardcoreBoseFS(1, 0)) => 0.5,
         CompositeFS(BoseFS(0, 1), HardcoreBoseFS(1, 0)) => 0.5,
     )
+    composite_address = first(pairs(composite_state)).first
     @test dot(composite_state, DensityMatrix([1, 2]), composite_state) == [
         0.25 0.25
         0.25 0.25
     ]
+    @test allows_address_type(DensityMatrix(1), BoseFS(1, 0))
+    @test allows_address_type(DensityMatrix([1, 4]), composite_address)
+    @test !allows_address_type(DensityMatrix([3]), BoseFS(1, 0))
+    @test !allows_address_type(DensityMatrix(1), Int)
+
+    fixed_hardcore = PDVec(HardcoreBoseFS{1, 2}(1, 0) => 1.0)
+    variable_hardcore = PDVec(HardcoreBoseFS{missing, 2}(1, 0) => 1.0)
+    @test_throws ArgumentError dot(
+        fixed_hardcore, DensityMatrix(1), variable_hardcore
+    )
+
+    bose_u8 = PDVec(BoseFS{missing}(1, 0; type=UInt8) => 1.0)
+    bose_u16 = PDVec(BoseFS{missing}(1, 0; type=UInt16) => 1.0)
+    @test_throws ArgumentError dot(bose_u8, DensityMatrix(1), bose_u16)
 
     @test_throws ArgumentError DensityMatrix([0])
     @test_throws ArgumentError DensityMatrix([1, 1])
     @test_throws ArgumentError DensityMatrix([1.5])
     @test_throws ArgumentError dot(dvec_b, DensityMatrix([3]), dvec_b)
-    @test LOStructure(DensityMatrix([1])) == IsHermitian()
+    @test LOStructure(DensityMatrix([1])) == AdjointUnknown()
+
+    left = PDVec(BoseFS{missing}(0, 1) => 1.0 + 0.0im)
+    right = PDVec(
+        BoseFS{missing}(1, 1) => 0.0 + 1.0im,
+        BoseFS{missing}(2, 0) => 1.0 + 0.0im,
+    )
+    cross_density = dot(left, DensityMatrix{ComplexF64}(1), right)
+    @test cross_density[1, 2] == -1.0im
+    @test iszero(cross_density[2, 1])
+
     test_observable_interface(DensityMatrix([1, 2]), BoseFS(1, 1))
     test_observable_interface(DensityMatrix([1, 2]; sparse=true), BoseFS(1, 1))
 end

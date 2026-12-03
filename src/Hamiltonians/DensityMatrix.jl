@@ -8,11 +8,16 @@ for the selected one-based mode indices. In two arbitrary orthonormal bases
 ```math
 \\hat{ρ}^{ij}_{A} =  ∑_{α}⟨i,α|\\hat{ρ}^{ij}_{AB}|j,α⟩
 ```
+For a pure state with amplitudes ``ψ_{iα}``, this gives
+``ρ_{ij} = ∑_{α} ψ_{iα} \\overline{ψ_{jα}}``.
+
 # Keyword Arguments
 
 * `sparse=false`: whether to return a sparse matrix.
 
 # Notes
+* Supported addresses are [`BoseFS`](@ref), [`FermiFS`](@ref), [`HardcoreBoseFS`](@ref),
+  and [`CompositeFS`](@ref) composed of these types.
 * For [`CompositeFS`](@ref), indices are flattened in component order. 
 * The returned matrix uses the fixed particle-number sector when all modes of a 
   fixed-number component are selected. 
@@ -95,7 +100,19 @@ function Base.show(io::IO, ::DensityMatrix{T, Modes, M}) where {T, Modes, M}
     print(io, ")")
 end
 
-LOStructure(::Type{<:DensityMatrix}) = IsHermitian()
+# The generic Hermitian shortcut conjugates the result when swapping vectors,
+# but a matrix-valued result also needs its axes transposed.
+LOStructure(::Type{<:DensityMatrix}) = AdjointUnknown()
+
+function Interfaces.allows_address_type(
+    ::DensityMatrix{T, Modes}, ::Type{A}
+) where {T, Modes, A}
+    component_types = _address_component_types(A)
+    component_types === nothing && return false
+    all(_is_supported_density_component, component_types) || return false
+    total_modes = sum(num_modes, component_types)
+    return all(mode -> 1 <= mode <= total_modes, Modes)
+end
 
 function Interfaces.dot_from_right(
     left::AbstractDVec, ::DensityMatrix{T, Modes, M}, right::AbstractDVec
@@ -189,7 +206,7 @@ function Interfaces.dot_from_right(
         for (left_subsystem, val_left, sign_left) in left_entries
             row = basis_indices[left_subsystem]
             contribution = T(
-                conj(val_left) * val_right * sign_left * sign_right
+                val_left * conj(val_right) * sign_left * sign_right
             )
             _add_density_element!(result, row, column, contribution)
         end
@@ -224,7 +241,9 @@ end
 _finish_density_matrix(result::AbstractMatrix, _) = result
 
 function _finish_density_matrix(result::_DensityMatrixTriplets, dim)
-    matrix = sparse(result.rows, result.columns, result.values, dim, dim)
+    matrix = SparseArrays.sparse(
+        result.rows, result.columns, result.values, dim, dim
+    )
     SparseArrays.dropzeros!(matrix)
     return matrix
 end
@@ -238,6 +257,16 @@ _components(address::SingleComponentFockAddress) = (address,)
 _components(address::CompositeFS) = address.components
 _components(::AbstractFockAddress) =
     throw(ArgumentError("DensityMatrix does not support this Fock-address type"))
+
+_address_component_types(::Type{A}) where {A<:SingleComponentFockAddress} = (A,)
+function _address_component_types(::Type{A}) where {A<:CompositeFS}
+    isconcretetype(A) || return nothing
+    return fieldtypes(A.parameters[3])
+end
+_address_component_types(::Type) = nothing
+
+_is_supported_density_component(::Type{A}) where {A} =
+    A <: BoseFS || A <: FermiFS || A <: HardcoreBoseFS
 
 _family(::BoseFS) = BoseFS
 _family(::FermiFS) = FermiFS
@@ -255,7 +284,26 @@ function _check_compatible_addresses(left, right)
         throw(ArgumentError(
             "left and right addresses must have matching Fock-space structures"
         ))
+    same_component_constraints = all(
+        i -> isequal(
+            _component_constraints(left_components[i]),
+            _component_constraints(right_components[i]),
+        ),
+        eachindex(left_components),
+    )
+    if !isequal(num_particles(typeof(left)), num_particles(typeof(right))) ||
+       !same_component_constraints
+        throw(ArgumentError(
+            "left and right addresses must have matching particle-number and occupation constraints"
+        ))
+    end
+    return nothing
 end
+
+_component_constraints(component) = (
+    num_particles(typeof(component)),
+    Int(maximum_mode_occupation(typeof(component))),
+)
 
 function _flat_occupations(address::SingleComponentFockAddress)
     occupations = onr(address)
