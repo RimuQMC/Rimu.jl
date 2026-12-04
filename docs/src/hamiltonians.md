@@ -100,6 +100,7 @@ G2MomCorrelator
 SuperfluidCorrelator
 StringCorrelator
 DensityMatrixDiagonal
+DensityMatrix
 SingleParticleExcitation
 TwoParticleExcitation
 ReducedDensityMatrix
