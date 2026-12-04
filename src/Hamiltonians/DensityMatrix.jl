@@ -28,6 +28,7 @@ For a pure state with amplitudes ``ψ_{iα}``, this gives
   in ascending mode order. 
 * Fermionic modes use the canonical Fock signs induced by that ordering, computed 
   independently within each [`FermiFS`](@ref) component of a [`CompositeFS`](@ref).
+* Distributed [`PDVec`](@ref) inputs are all-gathered, and each rank computes the full result.
 
 `DensityMatrix` can be used with [`dot`](@ref) to calculate the whole matrix in one go.
 
@@ -114,8 +115,8 @@ function Interfaces.allows_address_type(
     return all(mode -> 1 <= mode <= total_modes, Modes)
 end
 
-function Interfaces.dot_from_right(
-    left::AbstractDVec, ::DensityMatrix{T, Modes, M}, right::AbstractDVec
+function _density_matrix_dot_from_local(
+    left, ::DensityMatrix{T, Modes, M}, right
 ) where {T, Modes, M<:AbstractMatrix}
     left_address = _first_address(left)
     right_address = _first_address(right)
@@ -135,11 +136,13 @@ function Interfaces.dot_from_right(
 
     max_particles, fixed_particles, max_mode_occupations =
         _component_limits(components)
-    mode_components = Vector{Int}(undef, total_modes)
-    offset = 0
-    for (component, n_modes) in enumerate(component_modes)
-        fill!(@view(mode_components[offset + 1:offset + n_modes]), component)
-        offset += n_modes
+    mode_components = ntuple(total_modes) do mode
+        component = 1
+        while mode > component_modes[component]
+            mode -= component_modes[component]
+            component += 1
+        end
+        component
     end
     mode_capacities = ntuple(
         i -> min(
@@ -152,67 +155,82 @@ function Interfaces.dot_from_right(
         i -> mode_components[selected_modes[i]],
         length(selected_modes),
     )
-    fully_selected = [
-        component_modes[component] > 0 &&
-        count(==(component), subsystem_components) == component_modes[component]
-        for component in eachindex(component_modes)
-    ]
-    basis = _subsystem_basis(
-        subsystem_components,
-        mode_capacities,
-        max_particles,
-        fixed_particles,
-        fully_selected,
-    )
-    basis_indices = Dict{NTuple{length(selected_modes), Int}, Int}()
-    sizehint!(basis_indices, length(basis))
-    for (i, state) in enumerate(basis)
-        basis_indices[state] = i
+    single_mode_fixed = false
+    if length(selected_modes) == 1
+        component = only(subsystem_components)
+        single_mode_fixed =
+            component_modes[component] == 1 && fixed_particles[component] !== nothing
+        basis = nothing
+        basis_dim = single_mode_fixed ? 1 : only(mode_capacities) + 1
+    else
+        fully_selected = ntuple(
+            component -> component_modes[component] > 0 &&
+                count(==(component), subsystem_components) == component_modes[component],
+            length(component_modes),
+        )
+        # `_subsystem_basis` emits states in lexicographic order, so lookups
+        # can use binary search instead of allocating a second index structure.
+        basis = _subsystem_basis(
+            subsystem_components,
+            mode_capacities,
+            max_particles,
+            fixed_particles,
+            fully_selected,
+        )
+        basis_dim = length(basis)
     end
-    result = _new_density_matrix(M, length(basis))
+    result = _new_density_matrix(M, basis_dim)
 
-    selected = falses(total_modes)
-    for mode in selected_modes
-        selected[mode] = true
-    end
-    environment_modes = Tuple(findall(!, selected))
+    environment_modes = _environment_modes(Val(total_modes), selected_modes)
 
-    value_type = valtype(typeof(left))
+    value_type = _density_matrix_valtype(left)
     environment_type = NTuple{length(environment_modes), Int}
-    entry_type = Tuple{NTuple{length(selected_modes), Int}, value_type, Int}
-    left_by_environment = Dict{environment_type, Vector{entry_type}}()
-    sizehint!(left_by_environment, length(left))
-    for (addr_left, val_left) in pairs(left)
+    entry_type = Tuple{NTuple{length(selected_modes), Int}, value_type, Int, Int}
+    left_entries = entry_type[]
+    sizehint!(left_entries, length(left))
+    left_heads = Dict{environment_type, Int}()
+    sizehint!(left_heads, length(left))
+    for (addr_left, val_left) in _density_matrix_pairs(left)
         occupations = _flat_occupations(addr_left)
         subsystem = _occupation_projection(occupations, selected_modes)
         environment = _occupation_projection(occupations, environment_modes)
         sign = _fermion_sign(addr_left, selected_modes)
-        entries = get!(left_by_environment, environment) do
-            entry_type[]
-        end
-        push!(entries, (subsystem, val_left, sign))
+        next = get(left_heads, environment, 0)
+        push!(left_entries, (subsystem, val_left, sign, next))
+        left_heads[environment] = length(left_entries)
     end
 
-    for (addr_right, val_right) in pairs(right)
+    for (addr_right, val_right) in _density_matrix_pairs(right)
         occupations = _flat_occupations(addr_right)
         environment = _occupation_projection(occupations, environment_modes)
-        left_entries = get(left_by_environment, environment, nothing)
-        left_entries === nothing && continue
+        entry_index = get(left_heads, environment, 0)
+        entry_index == 0 && continue
 
         right_subsystem = _occupation_projection(occupations, selected_modes)
-        column = basis_indices[right_subsystem]
+        column = _density_matrix_basis_index(
+            basis, right_subsystem, single_mode_fixed
+        )
         sign_right = _fermion_sign(addr_right, selected_modes)
 
-        for (left_subsystem, val_left, sign_left) in left_entries
-            row = basis_indices[left_subsystem]
+        while entry_index != 0
+            left_subsystem, val_left, sign_left, entry_index =
+                left_entries[entry_index]
+            row = _density_matrix_basis_index(
+                basis, left_subsystem, single_mode_fixed
+            )
             contribution = T(
                 val_left * conj(val_right) * sign_left * sign_right
             )
             _add_density_element!(result, row, column, contribution)
         end
     end
-    return _finish_density_matrix(result, length(basis))
+    return _finish_density_matrix(result, basis_dim)
 end
+
+@inline _density_matrix_basis_index(::Nothing, state, fixed) =
+    fixed ? 1 : only(state) + 1
+@inline _density_matrix_basis_index(basis::AbstractVector, state, _) =
+    searchsortedfirst(basis, state)
 
 struct _DensityMatrixTriplets{T, Ti<:Integer}
     rows::Vector{Ti}
@@ -249,9 +267,15 @@ function _finish_density_matrix(result::_DensityMatrixTriplets, dim)
 end
 
 _first_address(dvec) = begin
-    item = iterate(pairs(dvec))
+    item = iterate(_density_matrix_pairs(dvec))
     item === nothing ? nothing : first(item[1])
 end
+
+_density_matrix_pairs(vector::AbstractDVec) = pairs(vector)
+_density_matrix_pairs(pairs_vector::AbstractVector{<:Pair}) = pairs_vector
+
+_density_matrix_valtype(vector::AbstractDVec) = valtype(vector)
+_density_matrix_valtype(::AbstractVector{Pair{K, V}}) where {K, V} = V
 
 _components(address::SingleComponentFockAddress) = (address,)
 _components(address::CompositeFS) = address.components
@@ -321,24 +345,35 @@ end
 @inline _occupation_projection(occupations, modes) =
     ntuple(i -> occupations[modes[i]], length(modes))
 
+function _environment_modes(::Val{N}, selected_modes) where {N}
+    return ntuple(i -> begin
+        environment_index = 0
+        for mode in 1:N
+            if !(mode in selected_modes)
+                environment_index += 1
+                environment_index == i && return mode
+            end
+        end
+        throw(BoundsError(selected_modes, i))
+    end, N - length(selected_modes))
+end
+
 function _component_limits(components)
-    max_particles = Int[]
-    fixed_particles = Union{Nothing, Int}[]
-    max_mode_occupations = Int[]
-    for component in components
+    limits = map(components) do component
         fixed_count = num_particles(typeof(component))
         max_per_mode = Int(maximum_mode_occupation(typeof(component)))
         if ismissing(fixed_count)
-            push!(max_particles, Base.checked_mul(max_per_mode, num_modes(component)))
-            push!(fixed_particles, nothing)
+            (
+                Base.checked_mul(max_per_mode, num_modes(component)),
+                nothing,
+                max_per_mode,
+            )
         else
             fixed_count = Int(fixed_count)
-            push!(max_particles, fixed_count)
-            push!(fixed_particles, fixed_count)
+            (fixed_count, fixed_count, max_per_mode)
         end
-        push!(max_mode_occupations, max_per_mode)
     end
-    return max_particles, fixed_particles, max_mode_occupations
+    return map(first, limits), map(limit -> limit[2], limits), map(last, limits)
 end
 
 function _subsystem_basis(
@@ -349,8 +384,8 @@ function _subsystem_basis(
     fully_selected,
 )
     basis = NTuple{length(component_indices), Int}[]
-    occupations = zeros(Int, length(component_indices))
-    component_totals = zeros(Int, length(max_particles))
+    occupations = zeros(MVector{length(component_indices), Int})
+    component_totals = zeros(MVector{length(max_particles), Int})
 
     function visit(mode_index)
         if mode_index > length(component_indices)
