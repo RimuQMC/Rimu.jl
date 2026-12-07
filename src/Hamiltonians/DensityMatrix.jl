@@ -2,11 +2,7 @@
     DensityMatrix(modes; T=Float64, sparse=false) <: AbstractObservable{AbstractMatrix{T}}
 
 A matrix-valued operator that can be used to calculate the reduced density matrix 
-for the selected modes. Modes can be specified by one-based flattened indices, or by
-one-based `(component, local_mode)` pairs for addresses with multiple components. To select
-component modes, pass a collection of pairs, for example `[(1, 2), (2, 1)]`; wrap a single
-pair as `[(component, mode)]`. A bare integer tuple such as `(1, 2)` continues to mean two
-flattened mode indices. In two arbitrary orthonormal bases
+for the selected modes. In two arbitrary orthonormal bases
 ``\\{|i\\rangle_{A}\\}`` and ``\\{|α\\rangle_{B}\\}``, the matrix elements are defined as:
 
 ```math
@@ -22,8 +18,11 @@ For a pure state with amplitudes ``ψ_{iα}``, this gives
 # Notes
 * Supported addresses are [`BoseFS`](@ref), [`FermiFS`](@ref), [`HardcoreBoseFS`](@ref),
   and [`CompositeFS`](@ref) composed of these types.
-* For [`CompositeFS`](@ref), indices can be selected either flattened in component order or 
-  as separate tuples. 
+* Modes can be specified by one-based flattened indices, or by
+  one-based `(component, local_mode)` pairs for addresses with multiple components. To select
+  component modes, pass a collection of pairs, for example `[(1, 2), (2, 1)]`; wrap a single
+  pair as `[(component, mode)]`. A bare integer tuple such as `(1, 2)` continues to mean two
+  flattened mode indices.
 * Basis configurations are ordered lexicographically by occupations of the selected modes
   in ascending mode order.
 * Fermionic modes use the canonical Fock signs induced by that ordering, computed
@@ -34,7 +33,7 @@ For a pure state with amplitudes ``ψ_{iα}``, this gives
   occupations obey its per-mode occupation and particle-number bounds. For a composite
   address, the component basis dimensions multiply.
 * For example, selecting both modes of a two-boson, two-mode address gives the three
-  configurations ``(0,2)``, ``(1,1)``, and ``(2,0)``, so the result is ``3 \\times 3``.
+  configurations ``(0,2)``,  ``(1,1)``, and ``(2,0)``, so the result is ``3 \\times 3``.
   Selecting the only mode of a fixed-number, one-mode component gives a ``1 \\times 1``
   result.
 * This differs from [`ReducedDensityMatrix`](@ref) which traces out ``N-p`` particles from an
