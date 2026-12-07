@@ -5,6 +5,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## Fixed
+* A bug causing a vanishing diagonal contribution losing its initiator status has been fixed with a flag. ([])
+
 ## Version [v0.18.3] - 2026-11-13
 
 ### Added

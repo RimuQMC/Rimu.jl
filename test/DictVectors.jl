@@ -342,6 +342,17 @@ end
         test_dvec_interface(InitiatorDVec; capacity=100)
         test_dvec_interface(InitiatorDVec; initiator=DictVectors.CoherentInitiator(1))
     end
+    @testset "InitiatorValue" begin
+        v = DictVectors.InitiatorValue{Float64}(safe=1, unsafe=2, initiator=true)
+        @test convert(Float64, 2 * v) == 6
+        @test DictVectors.InitiatorValue{Int}(v) isa DictVectors.InitiatorValue{Int}
+        w = InitiatorDVec{Int,Float64}()
+        DictVectors.deposit!(w, 1, 1.0, 2 => 5.0)
+        @test haskey(storage(w), 2)
+        c = DictVectors.PDWorkingMemoryColumn(PDVec{Int,Float64}(; initiator=true))
+        DictVectors.deposit!(c, 1, 1.0, 2 => 5.0)
+        @test length(c) == 2
+    end
 end
 
 using Rimu.DictVectors: num_segments, is_distributed, SegmentedBuffer, replace_collections!

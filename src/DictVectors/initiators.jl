@@ -16,33 +16,38 @@ Base.convert(::Type{T}, x) where {T<:AbstractInitiatorValue} = T(x)
 Base.convert(::Type{T}, x::T) where {T<:AbstractInitiatorValue} = x
 
 """
-    InitiatorValue{V}(; safe::V, unsafe::V, initiator::V) where V
+    InitiatorValue{V}(; safe::V, unsafe::V, initiator::Bool) where V
 Composite "walker" with three fields. For use with [`InitiatorDVec`](@ref)s.
+
+The `safe` field is always kept and the `unsafe` field (spawns from
+non-initiators) depends on the [`InitiatorRule`](@ref). The `initiator` flags
+if a configuration is an initiator.
 """
 struct InitiatorValue{V} <: AbstractInitiatorValue{V}
     safe::V
     unsafe::V
-    initiator::V
+    initiator::Bool
 end
-function InitiatorValue{V}(;safe=zero(V), unsafe=zero(V), initiator=zero(V)) where {V}
-    return InitiatorValue{V}(V(safe), V(unsafe), V(initiator))
+function InitiatorValue{V}(;safe=zero(V), unsafe=zero(V), initiator=false) where {V}
+    return InitiatorValue{V}(V(safe), V(unsafe), Bool(initiator))
 end
 function InitiatorValue{V}(i::InitiatorValue) where {V}
-    return InitiatorValue{V}(V(i.safe), V(i.unsafe), V(i.initiator))
+    return InitiatorValue{V}(V(i.safe), V(i.unsafe), i.initiator)
 end
 function InitiatorValue{V}(x) where {V}
     return InitiatorValue{V}(safe=x)
 end
 
-Base.convert(::Type{V}, x::InitiatorValue{V}) where {V} = x.safe + x.unsafe + x.initiator
+Base.convert(::Type{V}, x::InitiatorValue{V}) where {V} = x.safe + x.unsafe
 
 function Base.:+(v::InitiatorValue, w::InitiatorValue)
-    return InitiatorValue(v.safe + w.safe, v.unsafe + w.unsafe, v.initiator + w.initiator)
+    return InitiatorValue(v.safe + w.safe, v.unsafe + w.unsafe, v.initiator | w.initiator)
 end
 function Base.:*(α, v::InitiatorValue)
-    return InitiatorValue(α * v.safe, α * v.unsafe, α * v.initiator)
+    return InitiatorValue(α * v.safe, α * v.unsafe, v.initiator)
 end
 Base.zero(::Type{InitiatorValue{V}}) where {V} = InitiatorValue{V}()
+Base.iszero(v::InitiatorValue) = iszero(v.safe) && iszero(v.unsafe) && !v.initiator
 
 
 """
@@ -91,6 +96,8 @@ following:
 * [`from_initiator_value`](@ref)
 * [`to_initiator_value`](@ref)
 
+Rules using [`InitiatorValue`](@ref) can define `is_safe(rule, v)` instead of
+`from_initiator_value`, returning `true` if the `unsafe` part of `v` should be kept.
 """
 abstract type InitiatorRule end
 
@@ -135,24 +142,21 @@ end
 Initiator(;threshold=1.0) = Initiator(threshold)
 initiator_valtype(::Initiator, ::Type{V}) where {V} = InitiatorValue{V}
 
-function from_initiator_value(::Initiator, v::InitiatorValue)
-    return v.safe + v.initiator + !iszero(v.initiator) * v.unsafe
+is_safe(::Initiator, v::InitiatorValue) = v.initiator
+
+function from_initiator_value(rule::InitiatorRule, v::InitiatorValue)
+    return v.safe + ifelse(is_safe(rule, v), v.unsafe, zero(v.unsafe))
 end
 
 function _default_to_initiator_value(rule::InitiatorRule, add, val::V, parent) where {V}
     p_add, p_val = parent
+    parent_is_initiator = abs(p_val) > rule.threshold
     if p_add == add
-        if abs(p_val) > rule.threshold
-            return InitiatorValue(zero(V), zero(V), V(val))
-        else
-            return InitiatorValue(V(val), zero(V), zero(V))
-        end
+        return InitiatorValue(V(val), zero(V), parent_is_initiator)
+    elseif parent_is_initiator
+        return InitiatorValue(V(val), zero(V), false)
     else
-        if abs(p_val) > rule.threshold
-            return InitiatorValue(V(val), zero(V), zero(V))
-        else
-            return InitiatorValue(zero(V), V(val), zero(V))
-        end
+        return InitiatorValue(zero(V), V(val), false)
     end
 end
 
@@ -178,9 +182,8 @@ end
 SimpleInitiator(;threshold=1.0) = SimpleInitiator(threshold)
 initiator_valtype(::SimpleInitiator, ::Type{V}) where {V} = InitiatorValue{V}
 
-function from_initiator_value(i::SimpleInitiator, v::InitiatorValue)
-    return v.safe + v.initiator
-end
+is_safe(::SimpleInitiator, ::InitiatorValue) = false
+
 function to_initiator_value(rule::SimpleInitiator, add, val, parent)
     _default_to_initiator_value(rule, add, val, parent)
 end
@@ -205,12 +208,8 @@ end
 CoherentInitiator(;threshold=1.0) = CoherentInitiator(threshold)
 initiator_valtype(::CoherentInitiator, ::Type{V}) where {V} = InitiatorValue{V}
 
-function from_initiator_value(i::CoherentInitiator, v::InitiatorValue)
-    if !iszero(v.initiator) || abs(v.unsafe) > i.threshold
-        return v.initiator + v.safe + v.unsafe
-    else
-        return v.initiator + v.safe
-    end
+function is_safe(rule::CoherentInitiator, v::InitiatorValue)
+    return v.initiator || abs(v.unsafe) > rule.threshold
 end
 function to_initiator_value(rule::CoherentInitiator, add, val, parent)
     _default_to_initiator_value(rule, add, val, parent)

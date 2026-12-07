@@ -180,13 +180,17 @@ end
 Add `val` into `w` at address `add` as an [`AbstractInitiatorValue`](@ref).
 """
 function deposit!(w::InitiatorDVec{<:Any,V,W}, add::K, val, parent::Pair{K}) where {V,W,K}
-    i = w.initiator
     old_val = get(w.storage, add, zero(W))
     new_val = to_initiator_value(w.initiator, add, V(val), parent) + old_val
     if iszero(new_val)
         delete!(w.storage, add)
     else
         w.storage[add] = new_val
+    end
+    p_add = first(parent)
+    p_diag = to_initiator_value(w.initiator, p_add, zero(V), parent)
+    if !iszero(p_diag) && p_add ≠ add
+        w.storage[p_add] = get(w.storage, p_add, zero(W)) + p_diag
     end
     return w
 end
