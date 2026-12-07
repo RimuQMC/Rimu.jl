@@ -2315,9 +2315,18 @@ end
         0.25 0.25
         0.25 0.25
     ]
+    component_mode_op = DensityMatrix([(1, 2), (2, 1)])
+    @test dot(composite_state, component_mode_op, composite_state) ==
+        dot(composite_state, DensityMatrix([2, 3]), composite_state)
+    @test dot(dvec_b, DensityMatrix([(1, 2)]), dvec_b) ==
+        dot(dvec_b, DensityMatrix(2), dvec_b)
+    @test typeof(DensityMatrix((1, 2))) == typeof(DensityMatrix([1, 2]))
     @test allows_address_type(DensityMatrix(1), BoseFS(1, 0))
     @test allows_address_type(DensityMatrix([1, 4]), composite_address)
+    @test allows_address_type(component_mode_op, composite_address)
     @test !allows_address_type(DensityMatrix([3]), BoseFS(1, 0))
+    @test !allows_address_type(DensityMatrix([(3, 1)]), composite_address)
+    @test !allows_address_type(DensityMatrix([(1, 3)]), composite_address)
     @test !allows_address_type(DensityMatrix(1), Int)
 
     fixed_hardcore = PDVec(HardcoreBoseFS{1, 2}(1, 0) => 1.0)
@@ -2333,8 +2342,33 @@ end
     @test_throws ArgumentError DensityMatrix([0])
     @test_throws ArgumentError DensityMatrix([1, 1])
     @test_throws ArgumentError DensityMatrix([1.5])
+    @test_throws ArgumentError DensityMatrix([(1, 0)])
+    @test_throws ArgumentError DensityMatrix([(1, 2), (1, 2)])
+    @test_throws ArgumentError DensityMatrix([(1, 2), 3])
     @test_throws ArgumentError dot(dvec_b, DensityMatrix([3]), dvec_b)
-    @test LOStructure(DensityMatrix([1])) == AdjointUnknown()
+    @test LOStructure(DensityMatrix([1])) == IsHermitian()
+
+    left_real = BoseFS{missing}(0, 1) => 1.0
+    right_real = (
+        BoseFS{missing}(1, 1) => 2.0,
+        BoseFS{missing}(2, 0) => 3.0,
+    )
+    for vector_type in (DVec, PDVec)
+        rho = dot(
+            vector_type(left_real),
+            DensityMatrix(1),
+            vector_type(right_real...),
+        )
+        @test rho[1, 2] == 2.0
+        @test iszero(rho[2, 1])
+    end
+    sparse_rho = dot(
+        PDVec(left_real),
+        DensityMatrix(1; sparse=true),
+        PDVec(right_real...),
+    )
+    @test sparse_rho isa SparseMatrixCSC
+    @test sparse_rho[1, 2] == 2.0
 
     left = PDVec(BoseFS{missing}(0, 1) => 1.0 + 0.0im)
     right = PDVec(

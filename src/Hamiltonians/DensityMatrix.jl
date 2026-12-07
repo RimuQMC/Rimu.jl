@@ -2,7 +2,11 @@
     DensityMatrix(modes; T=Float64, sparse=false) <: AbstractObservable{AbstractMatrix{T}}
 
 A matrix-valued operator that can be used to calculate the reduced density matrix 
-for the selected one-based mode indices. In two arbitrary orthonormal bases 
+for the selected modes. Modes can be specified by one-based flattened indices, or by
+one-based `(component, local_mode)` pairs for addresses with multiple components. To select
+component modes, pass a collection of pairs, for example `[(1, 2), (2, 1)]`; wrap a single
+pair as `[(component, mode)]`. A bare integer tuple such as `(1, 2)` continues to mean two
+flattened mode indices. In two arbitrary orthonormal bases
 ``\\{|i\\rangle_{A}\\}`` and ``\\{|α\\rangle_{B}\\}``, the matrix elements are defined as:
 
 ```math
@@ -18,17 +22,23 @@ For a pure state with amplitudes ``ψ_{iα}``, this gives
 # Notes
 * Supported addresses are [`BoseFS`](@ref), [`FermiFS`](@ref), [`HardcoreBoseFS`](@ref),
   and [`CompositeFS`](@ref) composed of these types.
-* For [`CompositeFS`](@ref), indices are flattened in component order. 
-* The returned matrix uses the fixed particle-number sector when all modes of a 
-  fixed-number component are selected. 
-* Variable-number components use the full occupation range allowed by their address type. 
-* A partial selection includes all local occupations allowed by the component's 
-  particle-number and mode-occupation bounds. 
-* Basis configurations are ordered lexicographically by occupations of the selected modes 
-  in ascending mode order. 
-* Fermionic modes use the canonical Fock signs induced by that ordering, computed 
+* For [`CompositeFS`](@ref), indices can be selected either flattened in component order or 
+  as separate tuples. 
+* Basis configurations are ordered lexicographically by occupations of the selected modes
+  in ascending mode order.
+* Fermionic modes use the canonical Fock signs induced by that ordering, computed
   independently within each [`FermiFS`](@ref) component of a [`CompositeFS`](@ref).
 * Distributed [`PDVec`](@ref) inputs are all-gathered, and each rank computes the full result.
+* The result is a square ``d \\times d`` matrix, where ``d`` is the number of allowed
+  occupation configurations of the selected modes. For each component, selected-mode
+  occupations obey its per-mode occupation and particle-number bounds. For a composite
+  address, the component basis dimensions multiply.
+* For example, selecting both modes of a two-boson, two-mode address gives the three
+  configurations ``(0,2)``, ``(1,1)``, and ``(2,0)``, so the result is ``3 \\times 3``.
+  Selecting the only mode of a fixed-number, one-mode component gives a ``1 \\times 1``
+  result.
+* This differs from [`ReducedDensityMatrix`](@ref) which traces out ``N-p`` particles from an
+  N-particle state, rather than tracing out specific modes.
 
 `DensityMatrix` can be used with [`dot`](@ref) to calculate the whole matrix in one go.
 
@@ -71,19 +81,35 @@ julia> dot(dvec_f, DensityMatrix([4]), dvec_f)
  0.5  0.0
  0.0  0.0
 ```
+# See Also
+* [`ReducedDensityMatrix`](@ref) for the p-particle reduced density matrix.
 """
 struct DensityMatrix{T, Modes, M<:AbstractMatrix} <: AbstractObservable{M} end
 
 function _normalize_modes(modes)
     raw_modes = modes isa Integer ? [modes] : collect(modes)
-    all(mode -> mode isa Integer, raw_modes) ||
-        throw(ArgumentError("mode indices must be integers"))
-    indices = Int.(raw_modes)
-    any(mode -> mode < 1, indices) &&
-        throw(ArgumentError("mode indices must be positive and one-based"))
-    length(unique(indices)) == length(indices) ||
-        throw(ArgumentError("mode indices must not contain duplicates"))
-    return Tuple(sort(indices))
+    if all(mode -> mode isa Integer, raw_modes)
+        indices = Int.(raw_modes)
+        any(mode -> mode < 1, indices) &&
+            throw(ArgumentError("mode indices must be positive and one-based"))
+        length(unique(indices)) == length(indices) ||
+            throw(ArgumentError("mode indices must not contain duplicates"))
+        return Tuple(sort(indices))
+    end
+
+    all(
+        mode -> mode isa Tuple && length(mode) == 2 &&
+            all(index -> index isa Integer, mode),
+        raw_modes,
+    ) || throw(ArgumentError(
+        "modes must be integers or (component, local_mode) tuples"
+    ))
+    component_modes = [(Int(mode[1]), Int(mode[2])) for mode in raw_modes]
+    any(mode -> mode[1] < 1 || mode[2] < 1, component_modes) &&
+        throw(ArgumentError("component and local mode indices must be positive and one-based"))
+    length(unique(component_modes)) == length(component_modes) ||
+        throw(ArgumentError("mode selectors must not contain duplicates"))
+    return Tuple(sort(component_modes))
 end
 
 function DensityMatrix(modes; T=Float64, sparse=false)
@@ -101,9 +127,7 @@ function Base.show(io::IO, ::DensityMatrix{T, Modes, M}) where {T, Modes, M}
     print(io, ")")
 end
 
-# The generic Hermitian shortcut conjugates the result when swapping vectors,
-# but a matrix-valued result also needs its axes transposed.
-LOStructure(::Type{<:DensityMatrix}) = AdjointUnknown()
+LOStructure(::Type{<:DensityMatrix}) = IsHermitian()
 
 function Interfaces.allows_address_type(
     ::DensityMatrix{T, Modes}, ::Type{A}
@@ -111,6 +135,13 @@ function Interfaces.allows_address_type(
     component_types = _address_component_types(A)
     component_types === nothing && return false
     all(_is_supported_density_component, component_types) || return false
+    if !isempty(Modes) && first(Modes) isa Tuple
+        return all(Modes) do selector
+            component, mode = selector
+            1 <= component <= length(component_types) &&
+                1 <= mode <= num_modes(component_types[component])
+        end
+    end
     total_modes = sum(num_modes, component_types)
     return all(mode -> 1 <= mode <= total_modes, Modes)
 end
@@ -130,7 +161,7 @@ function _density_matrix_dot_from_local(
     components = _components(reference)
     component_modes = map(num_modes, components)
     total_modes = sum(component_modes)
-    selected_modes = Modes
+    selected_modes = _flatten_component_modes(Modes, components)
     all(mode -> mode <= total_modes, selected_modes) ||
         throw(ArgumentError("mode indices must be in 1:$total_modes"))
 
@@ -190,6 +221,11 @@ function _density_matrix_dot_from_local(
     sizehint!(left_entries, length(left))
     left_heads = Dict{environment_type, Int}()
     sizehint!(left_heads, length(left))
+    left_group_counts =
+        M <: SparseMatrixCSC ? Dict{environment_type, Int}() : nothing
+    if !isnothing(left_group_counts)
+        sizehint!(left_group_counts, length(left))
+    end
     for (addr_left, val_left) in _density_matrix_pairs(left)
         occupations = _flat_occupations(addr_left)
         subsystem = _occupation_projection(occupations, selected_modes)
@@ -198,6 +234,23 @@ function _density_matrix_dot_from_local(
         next = get(left_heads, environment, 0)
         push!(left_entries, (subsystem, val_left, sign, next))
         left_heads[environment] = length(left_entries)
+        if !isnothing(left_group_counts) && !iszero(val_left)
+            left_group_counts[environment] =
+                get(left_group_counts, environment, 0) + 1
+        end
+    end
+
+    if !isnothing(left_group_counts)
+        triplet_count = 0
+        for (addr_right, val_right) in _density_matrix_pairs(right)
+            iszero(val_right) && continue
+            occupations = _flat_occupations(addr_right)
+            environment = _occupation_projection(occupations, environment_modes)
+            triplet_count += get(left_group_counts, environment, 0)
+        end
+        sizehint!(result.rows, triplet_count)
+        sizehint!(result.columns, triplet_count)
+        sizehint!(result.values, triplet_count)
     end
 
     for (addr_right, val_right) in _density_matrix_pairs(right)
@@ -276,6 +329,24 @@ _density_matrix_pairs(pairs_vector::AbstractVector{<:Pair}) = pairs_vector
 
 _density_matrix_valtype(vector::AbstractDVec) = valtype(vector)
 _density_matrix_valtype(::AbstractVector{Pair{K, V}}) where {K, V} = V
+
+_flatten_component_modes(modes::Tuple{Vararg{Int}}, _) = modes
+function _flatten_component_modes(modes, components)
+    return ntuple(length(modes)) do i
+        component, mode = modes[i]
+        1 <= component <= length(components) ||
+            throw(ArgumentError("component index $component is out of bounds"))
+        1 <= mode <= num_modes(components[component]) ||
+            throw(ArgumentError(
+                "local mode $mode is out of bounds for component $component"
+            ))
+        offset = 0
+        for i in 1:(component - 1)
+            offset += num_modes(components[i])
+        end
+        offset + mode
+    end
+end
 
 _components(address::SingleComponentFockAddress) = (address,)
 _components(address::CompositeFS) = address.components

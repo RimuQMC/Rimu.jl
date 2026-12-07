@@ -30,8 +30,27 @@ function Interfaces.dot_from_right(
     return _density_matrix_dot_from_local(local_left, op, local_right)
 end
 
-function LinearAlgebra.dot(
-    ::AdjointUnknown, left::PDVec, op::DensityMatrix, right::PDVec, _w=nothing
-)
+function _density_matrix_dot_in_order(left, op, right)
     return dot_from_right(left, op, right)
+end
+
+# The generic Hermitian shortcut conjugates a swapped result, but matrix results
+# also require transposing their axes. Keep the input order to avoid that copy.
+function LinearAlgebra.dot(
+    ::Interfaces.IsHermitian,
+    left::AbstractDVec,
+    op::DensityMatrix,
+    right::AbstractDVec,
+)
+    return _density_matrix_dot_in_order(left, op, right)
+end
+
+function LinearAlgebra.dot(
+    ::Interfaces.IsHermitian,
+    left::PDVec,
+    op::DensityMatrix,
+    right::PDVec,
+    _w=nothing,
+)
+    return _density_matrix_dot_in_order(left, op, right)
 end
