@@ -141,6 +141,23 @@ end
                             @test norm(u, 2) ≈ norm(pu, 2)
                             @test norm(u, Inf) ≈ norm(pu, Inf)
                         end
+
+                        density_matrix = DensityMatrix([1, 2])
+                        @test dot(v, density_matrix, w) ≈
+                            dot(pv, density_matrix, pw)
+                        @test dot(w, density_matrix, v) ≈
+                            dot(pw, density_matrix, pv)
+                        @test dot(v, density_matrix, pw) ≈
+                            dot(v, density_matrix, w)
+                        @test dot(pv, density_matrix, w) ≈
+                            dot(v, density_matrix, w)
+
+                        sparse_density_matrix = DensityMatrix(
+                            [1, 2]; sparse=true
+                        )
+                        @test dot(v, sparse_density_matrix, w) ≈
+                            dot(pv, sparse_density_matrix, pw)
+
                         # dot only for G2
                         @test dot(v, G2, w) ≈ dot(pv, G2, pw)
                         @test dot(w, G2, v) ≈ dot(pw, G2, pv)

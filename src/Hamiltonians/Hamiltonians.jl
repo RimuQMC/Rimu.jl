@@ -49,6 +49,7 @@ Other
 - [`G2MomCorrelator`](@ref)
 - [`G2RealSpace`](@ref)
 - [`DensityMatrixDiagonal`](@ref)
+- [`DensityMatrix`](@ref)
 - [`SingleParticleExcitation`](@ref)
 - [`TwoParticleExcitation`](@ref)
 - [`Momentum`](@ref)
@@ -69,7 +70,7 @@ using LinearAlgebra: LinearAlgebra, I, diag, dot, ishermitian, issymmetric,
     mul!, norm
 using Parameters: Parameters, @unpack
 using Setfield: Setfield
-using SparseArrays: SparseArrays, rowvals, nzrange, nonzeros, nnz
+using SparseArrays: SparseArrays, rowvals, nzrange, nonzeros, nnz, SparseMatrixCSC
 using SpecialFunctions: SpecialFunctions, gamma
 using StaticArrays: StaticArrays, SA, SMatrix, SVector, SArray, MVector, setindex
 using TupleTools: TupleTools
@@ -105,7 +106,7 @@ export ParticleNumberOperator
 
 export MolecularHamiltonian
 
-export G2RealCorrelator, G2RealSpace, SuperfluidCorrelator, DensityMatrixDiagonal, Momentum
+export G2RealCorrelator, G2RealSpace, SuperfluidCorrelator, DensityMatrixDiagonal, Momentum, DensityMatrix
 export SingleParticleExcitation, TwoParticleExcitation, ReducedDensityMatrix
 export StringCorrelator, G2MomCorrelator, SignCorrelator
 
@@ -164,6 +165,7 @@ include("Stoquastic.jl")
 include("correlation_functions.jl")
 include("G2MomCorrelator.jl")
 include("DensityMatrixDiagonal.jl")
+include("DensityMatrix.jl")
 include("reduced_density_matrix.jl")
 include("Momentum.jl")
 include("particle_number.jl")
