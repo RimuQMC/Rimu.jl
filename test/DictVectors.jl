@@ -347,11 +347,11 @@ end
         @test convert(Float64, 2 * v) == 6
         @test DictVectors.InitiatorValue{Int}(v) isa DictVectors.InitiatorValue{Int}
         w = InitiatorDVec{Int,Float64}()
-        DictVectors.deposit!(w, 1, 1.0, 2 => 5.0)
-        @test haskey(storage(w), 2)
+        DictVectors.deposit!(w, 1, 0.0, 1 => 5.0)
+        @test haskey(storage(w), 1)
         c = DictVectors.PDWorkingMemoryColumn(PDVec{Int,Float64}(; initiator=true))
-        DictVectors.deposit!(c, 1, 1.0, 2 => 5.0)
-        @test length(c) == 2
+        DictVectors.deposit!(c, 1, 0.0, 1 => 5.0)
+        @test length(c) == 1
     end
 end
 

@@ -27,12 +27,6 @@ function deposit!(c::PDWorkingMemoryColumn{K,V,W}, k::K, val, parent::Pair{K}) w
     else
         segment[k] = new_val
     end
-    p_add = first(parent)
-    p_diag = to_initiator_value(c.initiator, p_add, zero(V), parent)
-    if !iszero(p_diag) && p_add ≠ k
-        p_segment = c.segments[fastrange_hash(p_add, num_segments(c))]
-        p_segment[p_add] = get(p_segment, p_add, zero(W)) + p_diag
-    end
     return nothing
 end
 

@@ -77,6 +77,7 @@ decrease (`deaths`) of the walker magnituded and `zombies = 1` if the walker sig
 @inline function diagonal_step!(w, column, val, threshold=0)
     new_val = diagonal_element(column) * val
     res = projected_deposit!(w, starting_address(column), new_val, column => val, threshold)
+    iszero(res) && deposit!(w, starting_address(column), res, column => val)
     return clones_deaths_zombies(res, typeof(res)(val))
 end
 

@@ -187,11 +187,6 @@ function deposit!(w::InitiatorDVec{<:Any,V,W}, add::K, val, parent::Pair{K}) whe
     else
         w.storage[add] = new_val
     end
-    p_add = first(parent)
-    p_diag = to_initiator_value(w.initiator, p_add, zero(V), parent)
-    if !iszero(p_diag) && p_add ≠ add
-        w.storage[p_add] = get(w.storage, p_add, zero(W)) + p_diag
-    end
     return w
 end
 # val is already an InitiatorValue
