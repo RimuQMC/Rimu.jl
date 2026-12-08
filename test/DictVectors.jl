@@ -346,11 +346,13 @@ end
         v = DictVectors.InitiatorValue{Float64}(safe=1, unsafe=2, initiator=true)
         @test convert(Float64, 2 * v) == 6
         @test DictVectors.InitiatorValue{Int}(v) isa DictVectors.InitiatorValue{Int}
-        w = InitiatorDVec{Int,Float64}()
-        DictVectors.deposit!(w, 1, 0.0, 1 => 5.0)
-        @test haskey(storage(w), 1)
-        c = DictVectors.PDWorkingMemoryColumn(PDVec{Int,Float64}(; initiator=true))
-        DictVectors.deposit!(c, 1, 0.0, 1 => 5.0)
+        add = BoseFS(1, 1, 1)
+        column = operator_column(HubbardReal1D(add), add)
+        w = InitiatorDVec{typeof(add),Float64}()
+        Rimu.StochasticStyles.diagonal_step!(w, column, 5.0)
+        @test haskey(storage(w), add)
+        c = DictVectors.PDWorkingMemoryColumn(PDVec{typeof(add),Float64}(; initiator=true))
+        Rimu.StochasticStyles.diagonal_step!(c, column, 5.0)
         @test length(c) == 1
     end
 end
