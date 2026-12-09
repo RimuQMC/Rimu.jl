@@ -24,7 +24,7 @@ end
         end
     end
 
-    if !iszero(val)
+    if !iszero(val) || add == starting_address(first(parent))
         deposit!(w, add, val, parent)
     end
 
@@ -40,7 +40,7 @@ end
 
     new_val = T(sign(val)) * floor(T, abs(val) + rand())
 
-    if !iszero(new_val)
+    if !iszero(new_val) || add == starting_address(first(parent))
         deposit!(w, add, new_val, parent)
     end
     return new_val
@@ -59,7 +59,7 @@ end
     new_val_im = I(sign(val_im)) * floor(I, abs(val_im) + rand())
     new_val = new_val_re + im * new_val_im
 
-    if !iszero(new_val)
+    if !iszero(new_val) || add == starting_address(first(parent))
         deposit!(w, add, new_val, parent)
     end
     return new_val_re + im * new_val_im
@@ -77,7 +77,6 @@ decrease (`deaths`) of the walker magnituded and `zombies = 1` if the walker sig
 @inline function diagonal_step!(w, column, val, threshold=0)
     new_val = diagonal_element(column) * val
     res = projected_deposit!(w, starting_address(column), new_val, column => val, threshold)
-    iszero(res) && deposit!(w, starting_address(column), res, column => val)
     return clones_deaths_zombies(res, typeof(res)(val))
 end
 
