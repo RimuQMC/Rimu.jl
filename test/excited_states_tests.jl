@@ -1,5 +1,6 @@
 using Rimu
 using Test
+using LinearAlgebra: dot, norm
 
 
 @testset "excited states" begin
@@ -57,4 +58,63 @@ using Test
     end
     num_olaps = length(filter(startswith(r"r[0-9]+s[0-9]+_dot"), names(df)))
     @test num_olaps == 15
+end
+
+@testset "start_at with n_spectral > 1" begin
+    ham = HubbardReal1D(BoseFS(1,1,1,1,1))
+    vals = solve(ExactDiagonalizationProblem(ham)).values
+    addr = BoseFS(2,0,1,1,1) # not the default starting address
+    n_spectral = 3
+
+    # checks that the starting vectors are usable spectral starting vectors
+    function check_starting_vectors(sm, n_replicas)
+        vecs = state_vectors(sm)
+        @test size(vecs) == (n_replicas, n_spectral)
+        for r in 1:n_replicas
+            @test all(v -> v isa AbstractDVec && walkernumber(v) > 0, vecs[r, :])
+            # spectral states start out (close to) mutually orthogonal
+            for i in 1:n_spectral, j in i+1:n_spectral
+                @test abs(dot(vecs[r, i], vecs[r, j])) <
+                    1e-8 * norm(vecs[r, i]) * norm(vecs[r, j])
+            end
+            # the supplied start_at seeds the basis
+            @test any(v -> addr in keys(v), vecs[r, :])
+        end
+    end
+
+    @testset "start_at = $(nameof(typeof(sa)))" for sa in (
+        DVec(addr => 1.0),
+        PDVec(addr => 1.0),
+        InitiatorDVec(addr => 1.0),
+    )
+        p = ProjectorMonteCarloProblem(ham; start_at=sa, n_spectral, last_step=10)
+        sm = init(p)
+        check_starting_vectors(sm, 1)
+        @test solve!(sm).success[]
+
+        # a single vector is shared by all replicas
+        p = ProjectorMonteCarloProblem(ham; start_at=sa, n_spectral, n_replicas=2, last_step=10)
+        sm = init(p)
+        check_starting_vectors(sm, 2)
+        @test solve!(sm).success[]
+    end
+
+    @testset "start_at = vector of DVecs (one per replica)" begin
+        start_at = [DVec(addr => 1.0), DVec(addr => 2.0)]
+        p = ProjectorMonteCarloProblem(ham; start_at, n_spectral, n_replicas=2, last_step=10)
+        sm = init(p)
+        check_starting_vectors(sm, 2)
+        @test solve!(sm).success[]
+    end
+
+    @testset "deterministic convergence from DVec" begin
+        p = ProjectorMonteCarloProblem(
+            ham; start_at=DVec(addr => 1.0), n_spectral, last_step=2000,
+            style=IsDeterministic()
+        )
+        df = DataFrame(solve(p))
+        for s in 1:n_spectral
+            @test shift_estimator(df; shift="shift_r1s$s", skip=1000).mean ≈ vals[s]
+        end
+    end
 end
