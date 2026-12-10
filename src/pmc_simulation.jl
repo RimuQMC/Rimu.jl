@@ -30,6 +30,17 @@ mutable struct PMCSimulation
     elapsed_time::Float64
 end
 
+"""
+    _truncated_eigvecs(ham, basis)
+
+Eigenvectors (as columns, ordered by eigenvalue) of `ham` truncated to the subspace
+spanned by `basis`.
+"""
+function _truncated_eigvecs(ham, basis)
+    trunc = BasisSetRepresentation(ham, basis; filter=Returns(false), sizelim=Inf)
+    return eigvecs(Matrix(trunc))
+end
+
 function _set_up_starting_vectors(
     ham, start_at, n_replicas, n_spectral, style, initiator, threading, copy_vectors, minimum_size
 )
@@ -45,10 +56,27 @@ function _set_up_starting_vectors(
                 default_starting_vector(sa; style, initiator, threading) for sa in start_at
             )
         end
+    elseif n_spectral > 1 && start_at isa AbstractDVec
+        # use `start_at` as the first spectral state and fill the remaining ones with
+        # eigenvectors of the Hamiltonian truncated to a basis grown from its addresses
+        basis = build_basis(ham, collect(keys(start_at)); minimum_size)
+        vecs = _truncated_eigvecs(ham, basis)
+        mat = map(CartesianIndices((n_replicas, n_spectral))) do I
+            r, s = Tuple(I)
+            if s == 1
+                n_replicas == 1 && !copy_vectors ? start_at : deepcopy(start_at)
+            else
+                v = zerovector(start_at)
+                for (addr, c) in zip(basis, vecs[:, s])
+                    v[addr] = 10 * c
+                end
+                v
+            end
+        end
+        return SMatrix{n_replicas, n_spectral}(mat)
     elseif n_spectral > 1
         basis = build_basis(ham, start_at; minimum_size)
-        trunc = BasisSetRepresentation(ham, basis; filter=Returns(false), sizelim=Inf)
-        vecs = eigvecs(Matrix(trunc))
+        vecs = _truncated_eigvecs(ham, basis)
         if threading
             eigs = [PDVec(zip(basis, 10*vecs[:,i]); style, initiator) for i in 1:n_spectral]
         else

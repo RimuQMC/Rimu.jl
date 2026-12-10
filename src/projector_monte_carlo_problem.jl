@@ -36,7 +36,12 @@ the [`FCIQMC`](@ref) algorithm.
 - `target_walkers = 1_000`: Target for the 1-norm of the coefficient vector.
 - `start_at = starting_address(hamiltonian)`: Define the initial state vector(s).
     An ``r × s`` matrix of state vectors can be passed where ``r`` is the
-    number of replicas and ``s`` the number of spectral states. See also
+    number of replicas and ``s`` the number of spectral states. A vector of length ``r`` is
+    accepted when ``s = 1``. If ``s > 1`` and a single address (or a vector of addresses)
+    is passed, the starting vectors are the lowest eigenvectors of the Hamiltonian
+    truncated to a small basis grown from these addresses. If ``s > 1`` and a single state
+    vector is passed, it is used as the first spectral state and the remaining ones are
+    constructed in the same way from a basis grown from its addresses. See also
     [`default_starting_vector`](@ref).
 - `style = IsDynamicSemistochastic()`: The [`StochasticStyle`](@ref) of the simulation.
 - `initiator = false`: Whether to use initiators. Can be `true`, `false`, or a valid
@@ -103,7 +108,7 @@ julia> size(DataFrame(simulation))
     set to `false`, no seed is used and consecutive random numbers are used.
 - `minimum_size = 2*num_spectral_states(spectral_strategy)`: The minimum size of the basis
     used to construct starting vectors for simulations of spectral states, if `start_at`
-    is not provided.
+    does not provide a starting vector for each spectral state.
 
 See also [`init`](@ref), [`solve`](@ref).
 
@@ -283,6 +288,19 @@ function ProjectorMonteCarloProblem(
             @warn "Only one thread is available, overriding the threading setting."
         end
         threading = false
+    end
+
+    if start_at isa AbstractArray && eltype(start_at) <: AbstractDVec
+        # multiple starting vectors must provide one vector per replica and spectral state
+        if !(start_at isa AbstractMatrix && size(start_at) == (n_replicas, n_spectral) ||
+            start_at isa AbstractVector && n_spectral == 1 && length(start_at) == n_replicas)
+            throw(ArgumentError(
+                "Multiple starting vectors must be passed as an array of size " *
+                "(n_replicas, n_spectral) = $((n_replicas, n_spectral)), got " *
+                "$(size(start_at)). A vector of length n_replicas is accepted when " *
+                "n_spectral = 1."
+            ))
+        end
     end
 
     if (start_at isa PDVec && length(start_at.segments) > 1) ||

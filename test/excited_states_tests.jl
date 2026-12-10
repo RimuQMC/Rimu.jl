@@ -66,45 +66,61 @@ end
     addr = BoseFS(2,0,1,1,1) # not the default starting address
     n_spectral = 3
 
-    # checks that the starting vectors are usable spectral starting vectors
-    function check_starting_vectors(sm, n_replicas)
-        vecs = state_vectors(sm)
-        @test size(vecs) == (n_replicas, n_spectral)
-        for r in 1:n_replicas
-            @test all(v -> v isa AbstractDVec && walkernumber(v) > 0, vecs[r, :])
-            # spectral states start out (close to) mutually orthogonal
-            for i in 1:n_spectral, j in i+1:n_spectral
-                @test abs(dot(vecs[r, i], vecs[r, j])) <
-                    1e-8 * norm(vecs[r, i]) * norm(vecs[r, j])
+    @testset "single start_at = $(nameof(typeof(sa)))" for sa in (
+        DVec(addr => 1.0, starting_address(ham) => 2.0),
+        PDVec(addr => 1.0, starting_address(ham) => 2.0),
+        InitiatorDVec(addr => 1.0, starting_address(ham) => 2.0),
+    )
+        for n_replicas in (1, 2)
+            p = ProjectorMonteCarloProblem(ham; start_at=sa, n_spectral, n_replicas, last_step=10)
+            sm = init(p)
+            vecs = state_vectors(sm)
+            @test size(vecs) == (n_replicas, n_spectral)
+            for r in 1:n_replicas
+                # the supplied vector is the first spectral state (copied)
+                @test vecs[r, 1] == sa
+                @test vecs[r, 1] !== sa
+                @test typeof(vecs[r, 1]) == typeof(sa)
+                # the remaining states are nonzero, mutually orthogonal and of the same type
+                for i in 2:n_spectral
+                    @test typeof(vecs[r, i]) == typeof(sa)
+                    @test walkernumber(vecs[r, i]) > 0
+                    for j in i+1:n_spectral
+                        @test abs(dot(vecs[r, i], vecs[r, j])) <
+                            1e-8 * norm(vecs[r, i]) * norm(vecs[r, j])
+                    end
+                end
             end
-            # the supplied start_at seeds the basis
-            @test any(v -> addr in keys(v), vecs[r, :])
+            @test solve!(sm).success[]
         end
     end
 
-    @testset "start_at = $(nameof(typeof(sa)))" for sa in (
-        DVec(addr => 1.0),
-        PDVec(addr => 1.0),
-        InitiatorDVec(addr => 1.0),
-    )
-        p = ProjectorMonteCarloProblem(ham; start_at=sa, n_spectral, last_step=10)
+    @testset "matrix of start_at vectors" begin
+        n_replicas = 2
+        start_at = [
+            DVec(BoseFS(2,0,1,1,1) => 1.0) DVec(BoseFS(0,2,1,1,1) => 1.0) DVec(BoseFS(1,1,1,1,1) => 1.0);
+            DVec(BoseFS(2,1,0,1,1) => 1.0) DVec(BoseFS(1,2,0,1,1) => 1.0) DVec(BoseFS(1,1,2,0,1) => 1.0)
+        ]
+        p = ProjectorMonteCarloProblem(ham; start_at, n_spectral, n_replicas, last_step=10)
         sm = init(p)
-        check_starting_vectors(sm, 1)
-        @test solve!(sm).success[]
-
-        # a single vector is shared by all replicas
-        p = ProjectorMonteCarloProblem(ham; start_at=sa, n_spectral, n_replicas=2, last_step=10)
-        sm = init(p)
-        check_starting_vectors(sm, 2)
+        @test state_vectors(sm) == start_at
         @test solve!(sm).success[]
     end
 
-    @testset "start_at = vector of DVecs (one per replica)" begin
+    @testset "wrongly shaped start_at vectors" begin
+        # one vector per replica is not enough with n_spectral > 1
         start_at = [DVec(addr => 1.0), DVec(addr => 2.0)]
-        p = ProjectorMonteCarloProblem(ham; start_at, n_spectral, n_replicas=2, last_step=10)
-        sm = init(p)
-        check_starting_vectors(sm, 2)
-        @test solve!(sm).success[]
+        @test_throws ArgumentError ProjectorMonteCarloProblem(
+            ham; start_at, n_spectral, n_replicas=2
+        )
+        # wrong shape of matrix
+        start_at = [DVec(addr => 1.0) DVec(addr => 2.0)]
+        @test_throws ArgumentError ProjectorMonteCarloProblem(
+            ham; start_at, n_spectral, n_replicas=2
+        )
+        # wrong length of vector
+        start_at = [DVec(addr => 1.0), DVec(addr => 2.0)]
+        @test_throws ArgumentError ProjectorMonteCarloProblem(ham; start_at, n_replicas=3)
     end
 
     @testset "deterministic convergence from DVec" begin
