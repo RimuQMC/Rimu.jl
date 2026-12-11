@@ -47,7 +47,7 @@ function Base.:*(α, v::InitiatorValue)
     return InitiatorValue(α * v.safe, α * v.unsafe, v.initiator)
 end
 Base.zero(::Type{InitiatorValue{V}}) where {V} = InitiatorValue{V}()
-Base.iszero(v::InitiatorValue) = iszero(v.safe) && iszero(v.unsafe) && !v.initiator
+Base.iszero(v::InitiatorValue) = iszero(v.safe) && iszero(v.unsafe)
 
 
 """
