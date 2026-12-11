@@ -354,6 +354,12 @@ end
         c = DictVectors.PDWorkingMemoryColumn(PDVec{typeof(add),Float64}(; initiator=true))
         Rimu.StochasticStyles.diagonal_step!(c, column, 5.0)
         @test length(c) == 1
+        d = Dict{Int,DictVectors.InitiatorValue{Float64}}()
+        DictVectors.dict_add!(d, Dict(1 => DictVectors.InitiatorValue{Float64}(initiator=true)))
+        @test haskey(d, 1)
+        c0 = DictVectors.PDWorkingMemoryColumn(PDVec{typeof(add),Float64}())
+        DictVectors.deposit!(c0, add, 0.0, add => 1.0)
+        @test length(c0) == 0
     end
 end
 

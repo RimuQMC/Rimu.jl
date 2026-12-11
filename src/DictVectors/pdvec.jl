@@ -747,7 +747,7 @@ function dict_add!(d::Dict, s, α=true, β=true)
     for (key, s_value) in s
         d_value = get(d, key, zero(valtype(d)))
         new_value = d_value + α * s_value
-        if iszero(new_value)
+        if iszero(new_value) && !is_flagged(new_value)
             delete!(d, key)
         else
             d[key] = new_value

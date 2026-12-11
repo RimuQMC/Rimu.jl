@@ -182,7 +182,7 @@ Add `val` into `w` at address `add` as an [`AbstractInitiatorValue`](@ref).
 function deposit!(w::InitiatorDVec{<:Any,V,W}, add::K, val, parent::Pair{K}) where {V,W,K}
     old_val = get(w.storage, add, zero(W))
     new_val = to_initiator_value(w.initiator, add, V(val), parent) + old_val
-    if iszero(new_val) && !new_val.initiator
+    if iszero(new_val) && !is_flagged(new_val)
         delete!(w.storage, add)
     else
         w.storage[add] = new_val

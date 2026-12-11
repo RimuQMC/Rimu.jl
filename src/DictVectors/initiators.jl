@@ -48,6 +48,7 @@ function Base.:*(α, v::InitiatorValue)
 end
 Base.zero(::Type{InitiatorValue{V}}) where {V} = InitiatorValue{V}()
 Base.iszero(v::InitiatorValue) = iszero(v.safe) && iszero(v.unsafe)
+is_flagged(v) = v isa InitiatorValue && v.initiator
 
 
 """
