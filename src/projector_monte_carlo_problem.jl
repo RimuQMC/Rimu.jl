@@ -35,10 +35,12 @@ the [`FCIQMC`](@ref) algorithm.
 - `last_step = 100`: Controls the number of steps.
 - `target_walkers = 1_000`: Target for the 1-norm of the coefficient vector.
 - `start_at = starting_address(hamiltonian)`: Define the initial state vector(s).
-  An ``r × s`` matrix of state vectors or starting addresses can be passed where ``r`` is
-  the number of replicas and ``s`` the number of spectral states. If ``r=1`` or ``s=1``, a
-  vector of state vectors/addresses can be passed as well.
-  See also [`default_starting_vector`](@ref).
+    An ``r × s`` matrix of state vectors or starting addresses can be passed where ``r`` is
+    the number of replicas and ``s`` the number of spectral states. If ``r=1`` or ``s=1``,
+    a vector of state vectors/addresses can be passed as well. If ``s > 1`` and a single
+    address is passed, the starting vectors are the lowest eigenvectors of the Hamiltonian
+    truncated to a basis of at least `minimum_size` addresses reachable from it.
+    See also [`default_starting_vector`](@ref).
 - `style = IsDynamicSemistochastic()`: The [`StochasticStyle`](@ref) of the simulation.
 - `initiator = false`: Whether to use initiators. Can be `true`, `false`, or a valid
     [`InitiatorRule`](@ref).
@@ -104,7 +106,7 @@ julia> size(DataFrame(simulation))
     set to `false`, no seed is used and consecutive random numbers are used.
 - `minimum_size = 2*num_spectral_states(spectral_strategy)`: The minimum size of the basis
     used to construct starting vectors for simulations of spectral states, if `start_at`
-    is not provided.
+    is a single address.
 
 See also [`init`](@ref), [`solve`](@ref).
 
