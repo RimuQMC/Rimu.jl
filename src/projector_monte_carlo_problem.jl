@@ -34,7 +34,6 @@ the [`FCIQMC`](@ref) algorithm.
 - `time_step = 0.01`: Initial time step size.
 - `last_step = 100`: Controls the number of steps.
 - `target_walkers = 1_000`: Target for the 1-norm of the coefficient vector.
-
 - `start_at = starting_address(hamiltonian)`: Define the initial state vector(s).
   An ``r × s`` matrix of state vectors or starting addresses can be passed where ``r`` is
   the number of replicas and ``s`` the number of spectral states. If ``r=1`` or ``s=1``, a
