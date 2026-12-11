@@ -355,6 +355,10 @@ function deposit!(t::PDVec{K,V}, k::K, val, parent=nothing) where {K,V}
     return nothing
 end
 
+function deposit!(t::PDVec{K}, k::K, val, ::Pair{<:Interfaces.AbstractOperatorColumn}) where {K}
+    return deposit!(t, k, val)
+end
+
 function Base.delete!(t::PDVec{K,V}, k::K) where {K,V}
     t[k] = zero(V)
     return t

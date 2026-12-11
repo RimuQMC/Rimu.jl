@@ -515,6 +515,13 @@ using Rimu.DictVectors: num_segments, is_distributed, SegmentedBuffer, replace_c
         test_dvec_interface(PDVec)
         test_dvec_interface(PDVec; initiator=true)
     end
+
+    @testset "deposit! with column parent" begin
+        add = BoseFS(1, 1, 1)
+        v = PDVec(add => 1.0)
+        deposit!(v, add, 1.0, operator_column(HubbardReal1D(add), add) => 1.0)
+        @test v[add] == 2.0
+    end
 end
 
 # tests for FrozenDVec

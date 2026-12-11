@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 * A bug causing a vanishing diagonal contribution losing its initiator status has been fixed with a flag. ([#423])
+* `deposit!` on a `PDVec` with an operator-column parent no longer throws an ambiguity error. ([#423])
 
 ## Version [v0.18.3] - 2026-11-13
 
