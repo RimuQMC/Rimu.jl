@@ -324,6 +324,114 @@ using Rimu: num_replicas, num_spectral_states
     end
 end
 
+@testset "start_at" begin
+    ham = HubbardReal1D(BoseFS(1,1,1,1,1))
+    a, b, c = BoseFS(1,1,1,1,1), BoseFS(2,0,1,1,1), BoseFS(0,2,1,1,1)
+    dv(addr) = DVec(addr => 1.0)
+    problem(start_at; kwargs...) = ProjectorMonteCarloProblem(
+        ham; start_at, threading=false, last_step=10, kwargs...
+    )
+
+    @testset "single address" begin
+        sm = init(problem(a; n_replicas=2))
+        vecs = state_vectors(sm)
+        @test size(vecs) == (2, 1)
+        @test all(v -> v isa DVec && v[a] == 10 && length(v) == 1, vecs)
+
+        # truncated diagonalisation for spectral states
+        sm = init(problem(a; n_replicas=2, n_spectral=3))
+        vecs = state_vectors(sm)
+        @test size(vecs) == (2, 3)
+        @test vecs[1, :] == vecs[2, :]
+        for i in 1:3, j in i+1:3
+            @test abs(dot(vecs[1, i], vecs[1, j])) < 1e-8 * norm(vecs[1, i]) * norm(vecs[1, j])
+        end
+        @test solve!(sm).success[]
+    end
+
+    @testset "single vector" begin
+        v = dv(b)
+        sm = init(problem(v); copy_vectors=false)
+        @test only(state_vectors(sm)) === v
+        sm = init(problem(v))
+        @test only(state_vectors(sm)) == v
+        @test only(state_vectors(sm)) !== v
+
+        sm = init(problem(v; n_replicas=2); copy_vectors=false)
+        vecs = state_vectors(sm)
+        @test size(vecs) == (2, 1)
+        @test vecs[1] == vecs[2] == v
+        @test vecs[1] !== vecs[2] && vecs[1] !== v
+
+        @test_throws ArgumentError init(problem(v; n_spectral=2))
+    end
+
+    @testset "vector of addresses" begin
+        sm = init(problem([a, b]; n_replicas=2))
+        vecs = state_vectors(sm)
+        @test size(vecs) == (2, 1)
+        @test vecs[1][a] == 10 && vecs[2][b] == 10
+
+        sm = init(problem([a, b, c]; n_spectral=3))
+        vecs = state_vectors(sm)
+        @test size(vecs) == (1, 3)
+        @test vecs[1, 1][a] == 10 && vecs[1, 2][b] == 10 && vecs[1, 3][c] == 10
+        @test solve!(sm).success[]
+
+        @test_throws ArgumentError init(problem([a, b]; n_replicas=3))
+        @test_throws ArgumentError init(problem([a, b]; n_spectral=3))
+        # vectors are only allowed when n_replicas == 1 or n_spectral == 1
+        @test_throws ArgumentError init(problem([a, b, c, a]; n_replicas=2, n_spectral=2))
+    end
+
+    @testset "matrix of addresses" begin
+        start_at = [a b c; c b a]
+        sm = init(problem(start_at; n_replicas=2, n_spectral=3))
+        vecs = state_vectors(sm)
+        @test size(vecs) == (2, 3)
+        @test all(i -> vecs[i][start_at[i]] == 10, eachindex(start_at))
+        @test solve!(sm).success[]
+
+        @test_throws ArgumentError init(problem(start_at; n_replicas=3, n_spectral=2))
+        @test_throws ArgumentError init(problem(start_at; n_replicas=2))
+    end
+
+    @testset "vector of vectors" begin
+        start_at = [dv(a), dv(b)]
+        sm = init(problem(start_at; n_replicas=2))
+        @test vec(state_vectors(sm)) == start_at
+        @test all(state_vectors(sm) .!== start_at)
+        sm = init(problem(start_at; n_replicas=2); copy_vectors=false)
+        @test all(state_vectors(sm) .=== start_at)
+
+        start_at = [dv(a), dv(b), dv(c)]
+        sm = init(problem(start_at; n_spectral=3))
+        vecs = state_vectors(sm)
+        @test size(vecs) == (1, 3)
+        @test vec(vecs) == start_at
+        @test solve!(sm).success[]
+
+        @test_throws ArgumentError init(problem([dv(a), dv(b)]; n_replicas=3))
+        @test_throws ArgumentError init(problem([dv(a), dv(b)]; n_spectral=3))
+        @test_throws ArgumentError init(
+            problem([dv(a), dv(b), dv(c), dv(a)]; n_replicas=2, n_spectral=2)
+        )
+    end
+
+    @testset "matrix of vectors" begin
+        start_at = [dv(a) dv(b) dv(c); dv(c) dv(b) dv(a)]
+        sm = init(problem(start_at; n_replicas=2, n_spectral=3))
+        @test state_vectors(sm) == start_at
+        @test all(state_vectors(sm) .!== start_at)
+        sm = init(problem(start_at; n_replicas=2, n_spectral=3); copy_vectors=false)
+        @test all(state_vectors(sm) .=== start_at)
+        @test solve!(sm).success[]
+
+        @test_throws ArgumentError init(problem(start_at; n_replicas=3, n_spectral=2))
+        @test_throws ArgumentError init(problem([dv(a) dv(b)]; n_replicas=2))
+    end
+end
+
 @testset "Dead population" begin
     address = BoseFS{5,2}((2, 3))
     H = HubbardReal1D(address; u=20)

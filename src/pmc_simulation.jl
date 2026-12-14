@@ -30,24 +30,17 @@ mutable struct PMCSimulation
     elapsed_time::Float64
 end
 
+# We don't technically require AbstractFockAddress, so the default case assumes start_at is
+# an address.
 function _set_up_starting_vectors(
-    ham, start_at, n_replicas, n_spectral, style, initiator, threading, copy_vectors, minimum_size
+    hamiltonian, start_at::Any, n_replicas, n_spectral,
+    style, initiator, threading, copy_vectors, minimum_size,
 )
-    if start_at isa AbstractMatrix && size(start_at) == (n_replicas, n_spectral)
-        if eltype(start_at) <: AbstractDVec # already dvecs
-            if copy_vectors
-                return SMatrix{n_replicas, n_spectral}(deepcopy(v) for v in start_at)
-            else
-                return SMatrix{n_replicas, n_spectral}(v for v in start_at)
-            end
-        else
-            return SMatrix{n_replicas, n_spectral}(
-                default_starting_vector(sa; style, initiator, threading) for sa in start_at
-            )
-        end
-    elseif n_spectral > 1
-        basis = build_basis(ham, start_at; minimum_size)
-        trunc = BasisSetRepresentation(ham, basis; filter=Returns(false), sizelim=Inf)
+    if n_spectral > 1
+        basis = build_basis(hamiltonian, start_at; minimum_size)
+        trunc = BasisSetRepresentation(
+            hamiltonian, basis; filter=Returns(false), sizelim=Inf
+        )
         vecs = eigvecs(Matrix(trunc))
         if threading
             eigs = [PDVec(zip(basis, 10*vecs[:,i]); style, initiator) for i in 1:n_spectral]
@@ -60,29 +53,75 @@ function _set_up_starting_vectors(
         end
         mat = stack([eigs for _ in 1:n_replicas], dims=1)
         return SMatrix{n_replicas, n_spectral}(mat)
+    else
+        return SMatrix{n_replicas, n_spectral}(
+            default_starting_vector(start_at; style, initiator, threading)
+            for _ in 1:n_replicas
+        )
     end
-    if start_at isa AbstractVector && length(start_at) == n_replicas
-        if eltype(start_at) <: AbstractDVec # already dvecs
-            if copy_vectors
-                return SMatrix{n_replicas, n_spectral}(deepcopy(v) for v in start_at)
-            else
-                return SMatrix{n_replicas, n_spectral}(v for v in start_at)
-            end
+end
+function _set_up_starting_vectors(
+    hamiltonian, start_at::AbstractDVec, n_replicas, n_spectral,
+    style, initiator, threading, copy_vectors, minimum_size,
+)
+    if n_spectral > 1
+        throw(ArgumentError("`n_spectral=$(n_spectral)` but only one starting vector was given. Provide $(n_spectral) vectors or a single address."))
+    elseif n_replicas == 1 && !copy_vectors
+        return SMatrix{n_replicas, 1}(start_at)
+    else
+        return SMatrix{n_replicas, 1}(deepcopy(start_at) for _ in 1:n_replicas)
+    end
+end
+function _set_up_starting_vectors(
+    hamiltonian, start_at::AbstractVector, n_replicas, n_spectral,
+    style, initiator, threading, copy_vectors, minimum_size,
+)
+    if length(start_at) ≠ n_replicas * n_spectral || n_replicas ≠ 1 && n_spectral ≠ 1
+        throw(ArgumentError("$(length(start_at)) addresses given for `(n_replicas, n_spectral) = $((n_replicas, n_spectral))`"))
+    else
+        return SMatrix{n_replicas, n_spectral}(
+            default_starting_vector(sa; style, initiator, threading) for sa in start_at
+        )
+    end
+end
+function _set_up_starting_vectors(
+    hamiltonian, start_at::AbstractVector{<:AbstractDVec}, n_replicas, n_spectral,
+    style, initiator, threading, copy_vectors, minimum_size,
+)
+    if length(start_at) ≠ n_replicas * n_spectral || n_replicas ≠ 1 && n_spectral ≠ 1
+        throw(ArgumentError("$(length(start_at)) vectors given for `(n_replicas, n_spectral) = $((n_replicas, n_spectral))`"))
+    else
+        if copy_vectors
+            return SMatrix{n_replicas, n_spectral}(deepcopy(v) for v in start_at)
         else
-            return SMatrix{n_replicas, n_spectral}(
-                default_starting_vector(sa; style, initiator, threading) for sa in start_at
-            )
-        end
-    elseif start_at isa AbstractDVec
-        if n_replicas == 1 && !copy_vectors
-            return SMatrix{n_replicas, n_spectral}(start_at)
-        else
-            return SMatrix{n_replicas, n_spectral}(deepcopy(start_at) for _ in 1:n_replicas)
+            return SMatrix{n_replicas, n_spectral}(v for v in start_at)
         end
     end
-    return SMatrix{n_replicas, n_spectral}(
-        default_starting_vector(start_at; style, initiator, threading) for _ in 1:n_replicas
-    )
+end
+function _set_up_starting_vectors(
+    hamiltonian, start_at::AbstractMatrix, n_replicas, n_spectral,
+    style, initiator, threading, copy_vectors, minimum_size,
+)
+    if size(start_at) ≠ (n_replicas, n_spectral)
+        throw(ArgumentError("Array of $(size(start_at)) addresses given for `(n_replicas, n_spectral) = $((n_replicas, n_spectral))`"))
+    else
+        return SMatrix{n_replicas, n_spectral}(
+            default_starting_vector(sa; style, initiator, threading) for sa in start_at
+        )
+    end
+end
+function _set_up_starting_vectors(
+    hamiltonian, start_at::AbstractMatrix{<:AbstractDVec}, n_replicas, n_spectral,
+    style, initiator, threading, copy_vectors, minimum_size,
+)
+    if size(start_at) ≠ (n_replicas, n_spectral)
+        throw(ArgumentError("The size of `start_at` $(size(start_at)) does not match `(n_replicas, n_spectral) = $((n_replicas, n_spectral))`"))
+    end
+    if copy_vectors
+        return SMatrix{n_replicas, n_spectral}(deepcopy(v) for v in start_at)
+    else
+        return SMatrix{n_replicas, n_spectral}(start_at)
+    end
 end
 
 function PMCSimulation(problem::ProjectorMonteCarloProblem; copy_vectors=true)
