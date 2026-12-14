@@ -342,6 +342,25 @@ end
         test_dvec_interface(InitiatorDVec; capacity=100)
         test_dvec_interface(InitiatorDVec; initiator=DictVectors.CoherentInitiator(1))
     end
+    @testset "InitiatorValue" begin
+        v = DictVectors.InitiatorValue{Float64}(safe=1, unsafe=2, initiator=true)
+        @test convert(Float64, 2 * v) == 6
+        @test DictVectors.InitiatorValue{Int}(v) isa DictVectors.InitiatorValue{Int}
+        add = BoseFS(1, 1, 1)
+        column = operator_column(HubbardReal1D(add), add)
+        w = InitiatorDVec{typeof(add),Float64}()
+        Rimu.StochasticStyles.diagonal_step!(w, column, 5.0)
+        @test haskey(storage(w), add)
+        c = DictVectors.PDWorkingMemoryColumn(PDVec{typeof(add),Float64}(; initiator=true))
+        Rimu.StochasticStyles.diagonal_step!(c, column, 5.0)
+        @test length(c) == 1
+        d = Dict{Int,DictVectors.InitiatorValue{Float64}}()
+        DictVectors.dict_add!(d, Dict(1 => DictVectors.InitiatorValue{Float64}(initiator=true)))
+        @test haskey(d, 1)
+        c0 = DictVectors.PDWorkingMemoryColumn(PDVec{typeof(add),Float64}())
+        DictVectors.deposit!(c0, add, 0.0, add => 1.0)
+        @test length(c0) == 0
+    end
 end
 
 using Rimu.DictVectors: num_segments, is_distributed, SegmentedBuffer, replace_collections!
@@ -501,6 +520,13 @@ using Rimu.DictVectors: num_segments, is_distributed, SegmentedBuffer, replace_c
     @testset "interface tests" begin
         test_dvec_interface(PDVec)
         test_dvec_interface(PDVec; initiator=true)
+    end
+
+    @testset "deposit! with column parent" begin
+        add = BoseFS(1, 1, 1)
+        v = PDVec(add => 1.0)
+        deposit!(v, add, 1.0, operator_column(HubbardReal1D(add), add) => 1.0)
+        @test v[add] == 2.0
     end
 end
 

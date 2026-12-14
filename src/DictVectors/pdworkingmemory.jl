@@ -22,7 +22,7 @@ function deposit!(c::PDWorkingMemoryColumn{K,V,W}, k::K, val, parent::Pair{K}) w
     segment_id = fastrange_hash(k, num_segments(c))
     segment = c.segments[segment_id]
     new_val = get(segment, k, zero(W)) + to_initiator_value(c.initiator, k, V(val), parent)
-    if iszero(new_val)
+    if iszero(new_val) && !is_flagged(new_val)
         delete!(segment, k)
     else
         segment[k] = new_val

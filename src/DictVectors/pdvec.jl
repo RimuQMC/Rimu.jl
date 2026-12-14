@@ -355,6 +355,10 @@ function deposit!(t::PDVec{K,V}, k::K, val, parent=nothing) where {K,V}
     return nothing
 end
 
+function deposit!(t::PDVec{K}, k::K, val, ::Pair{<:Interfaces.AbstractOperatorColumn}) where {K}
+    return deposit!(t, k, val)
+end
+
 function Base.delete!(t::PDVec{K,V}, k::K) where {K,V}
     t[k] = zero(V)
     return t
@@ -743,7 +747,7 @@ function dict_add!(d::Dict, s, α=true, β=true)
     for (key, s_value) in s
         d_value = get(d, key, zero(valtype(d)))
         new_value = d_value + α * s_value
-        if iszero(new_value)
+        if iszero(new_value) && !is_flagged(new_value)
             delete!(d, key)
         else
             d[key] = new_value
