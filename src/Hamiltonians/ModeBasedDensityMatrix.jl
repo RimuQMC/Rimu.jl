@@ -56,7 +56,7 @@ julia> dot(dvec_b, ModeBasedDensityMatrix([1,2]),dvec_b)
 julia> dot(dvec_b, ModeBasedDensityMatrix(1), dvec_b)
 3×3 Matrix{Float64}:
  0.0  0.0   0.0
- 0.0  0.25  0.0P
+ 0.0  0.25  0.0
  0.0  0.0   0.25
 
 julia> dvec_f = PDVec(FermiFS(1,1,0,0) => 0.5, FermiFS(0,1,1,0) => 0.5)
