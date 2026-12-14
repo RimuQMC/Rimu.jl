@@ -142,7 +142,7 @@ end
                             @test norm(u, Inf) ≈ norm(pu, Inf)
                         end
 
-                        density_matrix = DensityMatrix([1, 2])
+                        density_matrix = ModeBasedDensityMatrix([1, 2])
                         @test dot(v, density_matrix, w) ≈
                             dot(pv, density_matrix, pw)
                         @test dot(w, density_matrix, v) ≈
@@ -152,7 +152,7 @@ end
                         @test dot(pv, density_matrix, w) ≈
                             dot(v, density_matrix, w)
 
-                        sparse_density_matrix = DensityMatrix(
+                        sparse_density_matrix = ModeBasedDensityMatrix(
                             [1, 2]; sparse=true
                         )
                         @test dot(v, sparse_density_matrix, w) ≈

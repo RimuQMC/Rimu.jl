@@ -8,8 +8,8 @@ for the selected modes. In two arbitrary orthonormal bases
 ```math
 \\hat{ρ}^{ij}_{A} =  ∑_{α}⟨i,α|\\hat{ρ}_{AB}|j,α⟩
 ```
-Where ``\\hat{ρ}_{AB}=\\rangle_{\\ψ}\\langle_{\\ψ}`` is the full density matrix where 
-``\\ψ`` is the state vector. 
+where ``\\hat{ρ}_{AB}=|\\psi\\rangle\\langle\\psi|`` is the full density matrix for the
+state vector ``|\\psi\\rangle``.
 
 # Keyword Arguments
 
