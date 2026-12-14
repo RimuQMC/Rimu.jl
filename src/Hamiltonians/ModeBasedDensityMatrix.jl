@@ -1,15 +1,15 @@
 """
-    DensityMatrix(modes; T=Float64, sparse=false) <: AbstractObservable{AbstractMatrix{T}}
+    ModeBasedDensityMatrix(modes; T=Float64, sparse=false) <: AbstractObservable{AbstractMatrix{T}}
 
 A matrix-valued operator that can be used to calculate the reduced density matrix 
 for the selected modes. In two arbitrary orthonormal bases
 ``\\{|i\\rangle_{A}\\}`` and ``\\{|α\\rangle_{B}\\}``, the matrix elements are defined as:
 
 ```math
-\\hat{ρ}^{ij}_{A} =  ∑_{α}⟨i,α|\\hat{ρ}^{ij}_{AB}|j,α⟩
+\\hat{ρ}^{ij}_{A} =  ∑_{α}⟨i,α|\\hat{ρ}_{AB}|j,α⟩
 ```
-For a pure state with amplitudes ``ψ_{iα}``, this gives
-``ρ_{ij} = ∑_{α} ψ_{iα} \\overline{ψ_{jα}}``.
+Where ``\\hat{ρ}_{AB}=\\rangle_{\\ψ}\\langle_{\\ψ}`` is the full density matrix where 
+``\\ψ`` is the state vector. 
 
 # Keyword Arguments
 
@@ -25,13 +25,11 @@ For a pure state with amplitudes ``ψ_{iα}``, this gives
   flattened mode indices.
 * Basis configurations are ordered lexicographically by occupations of the selected modes
   in ascending mode order.
-* Fermionic modes use the canonical Fock signs induced by that ordering, computed
-  independently within each [`FermiFS`](@ref) component of a [`CompositeFS`](@ref).
-* Distributed [`PDVec`](@ref) inputs are all-gathered, and each rank computes the full result.
 * The result is a square ``d \\times d`` matrix, where ``d`` is the number of allowed
-  occupation configurations of the selected modes. For each component, selected-mode
-  occupations obey its per-mode occupation and particle-number bounds. For a composite
-  address, the component basis dimensions multiply.
+  selected-mode occupation configurations reachable from the input address's particle
+  sector. For each component, selected occupations obey its per-mode and particle-number
+  bounds, and leave enough particles to occupy the omitted modes. For a composite address,
+  these constraints apply independently to each component.
 * For example, selecting both modes of a two-boson, two-mode address gives the three
   configurations ``(0,2)``,  ``(1,1)``, and ``(2,0)``, so the result is ``3 \\times 3``.
   Selecting the only mode of a fixed-number, one-mode component gives a ``1 \\times 1``
@@ -39,7 +37,7 @@ For a pure state with amplitudes ``ψ_{iα}``, this gives
 * This differs from [`ReducedDensityMatrix`](@ref) which traces out ``N-p`` particles from an
   N-particle state, rather than tracing out specific modes.
 
-`DensityMatrix` can be used with [`dot`](@ref) to calculate the whole matrix in one go.
+`ModeBasedDensityMatrix` can be used with [`dot`](@ref) to calculate the whole matrix in one go.
 
 # Examples
 
@@ -49,16 +47,16 @@ julia> dvec_b = PDVec(BoseFS(1,1) => 0.5, BoseFS(2,0) => 0.5)
   fs"|2 0⟩" => 0.5
   fs"|1 1⟩" => 0.5
 
-julia> dot(dvec_b, DensityMatrix([1,2]),dvec_b)
+julia> dot(dvec_b, ModeBasedDensityMatrix([1,2]),dvec_b)
 3×3 Matrix{Float64}:
  0.0  0.0   0.0
  0.0  0.25  0.25
  0.0  0.25  0.25
 
-julia> dot(dvec_b, DensityMatrix(1), dvec_b)
+julia> dot(dvec_b, ModeBasedDensityMatrix(1), dvec_b)
 3×3 Matrix{Float64}:
  0.0  0.0   0.0
- 0.0  0.25  0.0
+ 0.0  0.25  0.0P
  0.0  0.0   0.25
 
 julia> dvec_f = PDVec(FermiFS(1,1,0,0) => 0.5, FermiFS(0,1,1,0) => 0.5)
@@ -66,7 +64,7 @@ julia> dvec_f = PDVec(FermiFS(1,1,0,0) => 0.5, FermiFS(0,1,1,0) => 0.5)
   fs"|↑↑⋅⋅⟩" => 0.5
   fs"|⋅↑↑⋅⟩" => 0.5
 
-julia> dot(dvec_f, DensityMatrix([1,2,3,4]), dvec_f)
+julia> dot(dvec_f, ModeBasedDensityMatrix([1,2,3,4]), dvec_f)
 6×6 Matrix{Float64}:
  0.0  0.0  0.0   0.0  0.0  0.0
  0.0  0.0  0.0   0.0  0.0  0.0
@@ -75,7 +73,7 @@ julia> dot(dvec_f, DensityMatrix([1,2,3,4]), dvec_f)
  0.0  0.0  0.0   0.0  0.0  0.0
  0.0  0.0  0.25  0.0  0.0  0.25
 
-julia> dot(dvec_f, DensityMatrix([4]), dvec_f)
+julia> dot(dvec_f, ModeBasedDensityMatrix([4]), dvec_f)
 2×2 Matrix{Float64}:
  0.5  0.0
  0.0  0.0
@@ -83,7 +81,7 @@ julia> dot(dvec_f, DensityMatrix([4]), dvec_f)
 # See Also
 * [`ReducedDensityMatrix`](@ref) for the p-particle reduced density matrix.
 """
-struct DensityMatrix{T, Modes, M<:AbstractMatrix} <: AbstractObservable{M} end
+struct ModeBasedDensityMatrix{T, Modes, M<:AbstractMatrix} <: AbstractObservable{M} end
 
 function _normalize_modes(modes)
     raw_modes = modes isa Integer ? [modes] : collect(modes)
@@ -111,25 +109,25 @@ function _normalize_modes(modes)
     return Tuple(sort(component_modes))
 end
 
-function DensityMatrix(modes; T=Float64, sparse=false)
+function ModeBasedDensityMatrix(modes; T=Float64, sparse=false)
     matrix_type = sparse ? SparseMatrixCSC{T, Int} : Matrix{T}
-    return DensityMatrix{T, _normalize_modes(modes), matrix_type}()
+    return ModeBasedDensityMatrix{T, _normalize_modes(modes), matrix_type}()
 end
 
-function DensityMatrix{T}(modes; sparse=false) where {T}
-    return DensityMatrix(modes; T=T, sparse=sparse)
+function ModeBasedDensityMatrix{T}(modes; sparse=false) where {T}
+    return ModeBasedDensityMatrix(modes; T=T, sparse=sparse)
 end
 
-function Base.show(io::IO, ::DensityMatrix{T, Modes, M}) where {T, Modes, M}
-    print(io, "DensityMatrix{$T}(", collect(Modes))
+function Base.show(io::IO, ::ModeBasedDensityMatrix{T, Modes, M}) where {T, Modes, M}
+    print(io, "ModeBasedDensityMatrix{$T}(", collect(Modes))
     M <: SparseMatrixCSC && print(io, "; sparse=true")
     print(io, ")")
 end
 
-LOStructure(::Type{<:DensityMatrix}) = IsHermitian()
+LOStructure(::Type{<:ModeBasedDensityMatrix}) = IsHermitian()
 
 function Interfaces.allows_address_type(
-    ::DensityMatrix{T, Modes}, ::Type{A}
+    ::ModeBasedDensityMatrix{T, Modes}, ::Type{A}
 ) where {T, Modes, A}
     component_types = _address_component_types(A)
     component_types === nothing && return false
@@ -146,7 +144,7 @@ function Interfaces.allows_address_type(
 end
 
 function _density_matrix_dot_from_local(
-    left, ::DensityMatrix{T, Modes, M}, right
+    left, ::ModeBasedDensityMatrix{T, Modes, M}, right
 ) where {T, Modes, M<:AbstractMatrix}
     left_address = _first_address(left)
     right_address = _first_address(right)
@@ -185,27 +183,36 @@ function _density_matrix_dot_from_local(
         i -> mode_components[selected_modes[i]],
         length(selected_modes),
     )
-    single_mode_fixed = false
+    selected_mode_counts = ntuple(
+        component -> count(==(component), subsystem_components),
+        length(components),
+    )
+    minimum_particles = ntuple(length(components)) do component
+        fixed_count = fixed_particles[component]
+        isnothing(fixed_count) && return 0
+        environment_modes = component_modes[component] -
+            selected_mode_counts[component]
+        max_per_mode = max_mode_occupations[component]
+        environment_capacity =
+            max_per_mode == 0 ||
+                environment_modes < cld(fixed_count, max_per_mode) ?
+            environment_modes * max_per_mode : fixed_count
+        fixed_count - environment_capacity
+    end
+    single_mode_minimum = 0
     if length(selected_modes) == 1
         component = only(subsystem_components)
-        single_mode_fixed =
-            component_modes[component] == 1 && fixed_particles[component] !== nothing
+        single_mode_minimum = minimum_particles[component]
         basis = nothing
-        basis_dim = single_mode_fixed ? 1 : only(mode_capacities) + 1
+        basis_dim = only(mode_capacities) - single_mode_minimum + 1
     else
-        fully_selected = ntuple(
-            component -> component_modes[component] > 0 &&
-                count(==(component), subsystem_components) == component_modes[component],
-            length(component_modes),
-        )
         # `_subsystem_basis` emits states in lexicographic order, so lookups
         # can use binary search instead of allocating a second index structure.
         basis = _subsystem_basis(
             subsystem_components,
             mode_capacities,
             max_particles,
-            fixed_particles,
-            fully_selected,
+            minimum_particles,
         )
         basis_dim = length(basis)
     end
@@ -260,7 +267,7 @@ function _density_matrix_dot_from_local(
 
         right_subsystem = _occupation_projection(occupations, selected_modes)
         column = _density_matrix_basis_index(
-            basis, right_subsystem, single_mode_fixed
+            basis, right_subsystem, single_mode_minimum
         )
         sign_right = _fermion_sign(addr_right, selected_modes)
 
@@ -268,7 +275,7 @@ function _density_matrix_dot_from_local(
             left_subsystem, val_left, sign_left, entry_index =
                 left_entries[entry_index]
             row = _density_matrix_basis_index(
-                basis, left_subsystem, single_mode_fixed
+                basis, left_subsystem, single_mode_minimum
             )
             contribution = T(
                 val_left * conj(val_right) * sign_left * sign_right
@@ -280,7 +287,7 @@ function _density_matrix_dot_from_local(
 end
 
 @inline _density_matrix_basis_index(::Nothing, state, fixed) =
-    fixed ? 1 : only(state) + 1
+    only(state) - fixed + 1
 @inline _density_matrix_basis_index(basis::AbstractVector, state, _) =
     searchsortedfirst(basis, state)
 
@@ -450,8 +457,7 @@ function _subsystem_basis(
     component_indices,
     mode_capacities,
     max_particles,
-    fixed_particles,
-    fully_selected,
+    minimum_particles,
 )
     basis = NTuple{length(component_indices), Int}[]
     occupations = zeros(MVector{length(component_indices), Int})
@@ -459,10 +465,8 @@ function _subsystem_basis(
 
     function visit(mode_index)
         if mode_index > length(component_indices)
-            for component in eachindex(fully_selected)
-                fixed_count = fixed_particles[component]
-                if fully_selected[component] && fixed_count !== nothing &&
-                   component_totals[component] != fixed_count
+            for component in eachindex(minimum_particles)
+                if component_totals[component] < minimum_particles[component]
                     return
                 end
             end

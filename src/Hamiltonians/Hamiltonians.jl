@@ -49,7 +49,7 @@ Other
 - [`G2MomCorrelator`](@ref)
 - [`G2RealSpace`](@ref)
 - [`DensityMatrixDiagonal`](@ref)
-- [`DensityMatrix`](@ref)
+- [`ModeBasedDensityMatrix`](@ref)
 - [`SingleParticleExcitation`](@ref)
 - [`TwoParticleExcitation`](@ref)
 - [`Momentum`](@ref)
@@ -106,7 +106,7 @@ export ParticleNumberOperator
 
 export MolecularHamiltonian
 
-export G2RealCorrelator, G2RealSpace, SuperfluidCorrelator, DensityMatrixDiagonal, Momentum, DensityMatrix
+export G2RealCorrelator, G2RealSpace, SuperfluidCorrelator, DensityMatrixDiagonal, Momentum, ModeBasedDensityMatrix
 export SingleParticleExcitation, TwoParticleExcitation, ReducedDensityMatrix
 export StringCorrelator, G2MomCorrelator, SignCorrelator
 
@@ -165,7 +165,7 @@ include("Stoquastic.jl")
 include("correlation_functions.jl")
 include("G2MomCorrelator.jl")
 include("DensityMatrixDiagonal.jl")
-include("DensityMatrix.jl")
+include("ModeBasedDensityMatrix.jl")
 include("reduced_density_matrix.jl")
 include("Momentum.jl")
 include("particle_number.jl")

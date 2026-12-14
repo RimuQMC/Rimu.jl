@@ -1,4 +1,4 @@
-using ..Hamiltonians: DensityMatrix, _density_matrix_dot_from_local
+using ..Hamiltonians: ModeBasedDensityMatrix, _density_matrix_dot_from_local
 
 function _density_matrix_allgather(vector::PDVec{K, V}) where {K, V}
     local_vector = localpart(vector)
@@ -23,7 +23,7 @@ end
 _density_matrix_local_data(vector::AbstractDVec) = localpart(vector)
 
 function Interfaces.dot_from_right(
-    left::AbstractDVec, op::DensityMatrix, right::AbstractDVec
+    left::AbstractDVec, op::ModeBasedDensityMatrix, right::AbstractDVec
 )
     local_left = _density_matrix_local_data(left)
     local_right = _density_matrix_local_data(right)
@@ -39,7 +39,7 @@ end
 function LinearAlgebra.dot(
     ::Interfaces.IsHermitian,
     left::AbstractDVec,
-    op::DensityMatrix,
+    op::ModeBasedDensityMatrix,
     right::AbstractDVec,
 )
     return _density_matrix_dot_in_order(left, op, right)
@@ -48,7 +48,7 @@ end
 function LinearAlgebra.dot(
     ::Interfaces.IsHermitian,
     left::PDVec,
-    op::DensityMatrix,
+    op::ModeBasedDensityMatrix,
     right::PDVec,
     _w=nothing,
 )
