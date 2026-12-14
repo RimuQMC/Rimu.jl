@@ -53,5 +53,6 @@ include("initiatordvec.jl")
 
 include("pdvec.jl")
 include("pdworkingmemory.jl")
+include("densitymatrix.jl")
 
 end # module
